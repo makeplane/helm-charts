@@ -10,7 +10,9 @@
 # NOT apply to ownership claim operations, which are processed immediately.
 #
 repositoryID: 1f012931-5011-4f86-bd8e-c0ef4f819ace
-
 ignore:
   - name: plane-ce
     version: develop
+signKey:
+  fingerprint: 536EB0B5D601ED3B9B667257298F46AED2651BAD
+  url: https://helm.plane.so/pgp-public-key.asc
