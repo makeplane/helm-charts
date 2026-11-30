@@ -283,7 +283,8 @@ different facts:
 2. the scheme of every URL Plane is told about itself — `WEB_URL`,
    `APP_BASE_URL`, `PI_BASE_URL`, `PLANE_FRONTEND_URL`, `PLANE_API_HOST`,
    `PLANE_OAUTH_REDIRECT_URI`, `SILO_API_BASE_URL`, `EXPORT_DOWNLOAD_BASE_URL`.
-   `CORS_ALLOWED_ORIGINS` follows the same rule: with TLS on it lists only the `https://` origin.
+   The instance's own origin in `CORS_ALLOWED_ORIGINS` follows the same rule: with TLS on, the chart writes only
+   `https://<domain>`. Origins set in `env.cors_allowed_origins` are appended as given, and `*` is kept as `*`.
 
 Find the row that matches your environment:
 

@@ -433,7 +433,8 @@ different facts:
 1. whether a `tls:` block is emitted, and which Traefik entrypoint the
    `IngressRoute`s bind to — both from whether **this chart** terminates TLS;
 2. the scheme of `WEB_URL`, the URL Plane is told about itself.
-   (`CORS_ALLOWED_ORIGINS` always lists both schemes and is unaffected.)
+   The instance's own origin in `CORS_ALLOWED_ORIGINS` follows the same rule: with TLS on, the chart writes only
+   `https://<domain>`. Origins set in `env.cors_allowed_origins` are appended as given, and `*` is kept as `*`.
 
 Find the row that matches your environment:
 
