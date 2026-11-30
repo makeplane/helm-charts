@@ -1175,9 +1175,10 @@ plane.chartManagedCert instead and ingress.traefik.entryPoints overrides it.
 {{/*
 The instance's own origins for CORS_ALLOWED_ORIGINS. With TLS on, only https: an http:// entry
 lets the API accept that origin with credentials and drop the Secure flag on its cookies.
+An https env.web_url counts as TLS on, because WEB_URL takes it over the ssl settings.
 */}}
 {{- define "plane.ownOrigins" -}}
-{{- if eq (include "plane.tlsEnabled" .) "true" -}}
+{{- if or (eq (include "plane.tlsEnabled" .) "true") (hasPrefix "https://" (lower (trim (.Values.env.web_url | default "")))) -}}
 https://{{ .Values.license.licenseDomain }}
 {{- else -}}
 http://{{ .Values.license.licenseDomain }},https://{{ .Values.license.licenseDomain }}
