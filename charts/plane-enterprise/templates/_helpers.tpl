@@ -188,10 +188,11 @@ Call with a dict carrying the root context and the component values:
 
 {{/*
 The object-storage backend, normalised: S3 (default; MinIO and S3-compatible), GCS or
-AZURE. templates/validations.yaml refuses any other value.
+AZURE. MINIO and AWS are aliases of S3; validations.yaml refuses any other value.
 */}}
 {{- define "plane.storageProvider" -}}
-{{- .Values.env.storage_provider | default "S3" | upper -}}
+{{- $p := .Values.env.storage_provider | default "S3" | toString | upper -}}
+{{- has $p (list "MINIO" "AWS") | ternary "S3" $p -}}
 {{- end -}}
 
 {{/*

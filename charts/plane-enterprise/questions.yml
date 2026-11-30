@@ -1909,7 +1909,7 @@ questions:
 
 - variable: env.storage_provider
   label: "Storage Provider"
-  description: "S3 (default; covers MinIO and S3-compatible services), GCS (Google Cloud Storage native mode) or AZURE (Azure Blob Storage native mode; requires Use Storage Proxy)."
+  description: "S3 (default; covers MinIO and S3-compatible services; MINIO and AWS are accepted as S3), GCS (Google Cloud Storage native mode) or AZURE (Azure Blob Storage native mode; requires Use Storage Proxy)."
   type: enum
   options:
   - "S3"

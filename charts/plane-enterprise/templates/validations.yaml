@@ -72,7 +72,7 @@ This message only appears when the budget was asked for on this specific service
 yields to the *_existingSecret that would carry the value instead. */ -}}
 {{- $provider := include "plane.storageProvider" . -}}
 {{- if not (has $provider (list "S3" "GCS" "AZURE")) }}
-{{- fail (printf "env.storage_provider is %q; it must be S3, GCS or AZURE." (toString .Values.env.storage_provider)) }}
+{{- fail (printf "env.storage_provider is %q; it must be S3, GCS or AZURE (MINIO and AWS are accepted as S3)." (toString .Values.env.storage_provider)) }}
 {{- end }}
 {{- if eq $provider "AZURE" }}
 {{- if and (not .Values.env.use_storage_proxy) (empty .Values.external_secrets.app_env_existingSecret) }}
