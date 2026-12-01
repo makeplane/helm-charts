@@ -1,0 +1,116 @@
+name: Publish chart signing key
+
+# Publishes the PUBLIC half of the key that signs every chart release (chart-releaser.yml,
+# CR_SIGN=true) so users can verify a chart's .prov file:
+#
+#   https://helm.plane.so/pgp-public-key.asc
+#
+# and records its fingerprint as Artifact Hub's `signKey` in artifacthub-repo.yml. Run it once
+# from master, and again only after the signing key is rotated.
+#
+# Only the public key leaves the runner. The job checks the exported file is a public key block
+# with no private key material, and that it is the key the published signatures name, before
+# anything is pushed.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GNUPGHOME: ${{ github.workspace }}/.gnupg
+  # The key ID every current chart signature carries (for example
+  # plane-enterprise-3.13.8.tgz.prov). If the secret holds a different key the job fails
+  # instead of publishing a key that verifies nothing.
+  EXPECTED_KEY_ID: 298F46AED2651BAD
+  PUBLIC_KEY_FILE: pgp-public-key.asc
+  PAGES_URL: https://helm.plane.so
+
+jobs:
+  publish:
+    if: github.ref_name == 'master'
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout gh-pages
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: pages
+
+      - name: Export the public key
+        env:
+          GPG_KEY_NAME: ${{ secrets.GPG_KEY_NAME }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$GNUPGHOME"
+          chmod 700 "$GNUPGHOME"
+
+          # Same import as chart-releaser.yml; only the public half is exported below.
+          printf '%s\n' "$GPG_PRIVATE_KEY" \
+            | gpg --batch --yes --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" --import
+
+          # The primary key's fingerprint is what Artifact Hub and users compare against.
+          fingerprint=$(gpg --batch --with-colons --fingerprint "$GPG_KEY_NAME" \
+            | awk -F: '$1 == "fpr" { print $10; exit }')
+          if [ -z "$fingerprint" ]; then
+            echo "::error::No key found for GPG_KEY_NAME"
+            exit 1
+          fi
+
+          # A signature names the key (or signing subkey) that made it by its 64-bit key ID, the
+          # last 16 hex digits of that key's fingerprint. Check one of this key's fingerprints ends
+          # in the ID the published .prov files carry.
+          if ! gpg --batch --with-colons --fingerprint --fingerprint "$fingerprint" \
+              | awk -F: '$1 == "fpr" { print $10 }' | grep -qi "${EXPECTED_KEY_ID}\$"; then
+            echo "::error::The signing key in GPG_PRIVATE_KEY is not ${EXPECTED_KEY_ID}, the key the published charts are signed with. Not publishing."
+            exit 1
+          fi
+
+          gpg --batch --armor --export "$fingerprint" > "pages/${PUBLIC_KEY_FILE}"
+
+          if ! grep -q -- '-----BEGIN PGP PUBLIC KEY BLOCK-----' "pages/${PUBLIC_KEY_FILE}"; then
+            echo "::error::The export is not a public key block. Not publishing."
+            exit 1
+          fi
+          if grep -q 'PRIVATE KEY' "pages/${PUBLIC_KEY_FILE}"; then
+            echo "::error::The export contains private key material. Not publishing."
+            exit 1
+          fi
+
+          echo "FINGERPRINT=${fingerprint}" >> "$GITHUB_ENV"
+
+      - name: Record the key for Artifact Hub
+        working-directory: pages
+        run: |
+          set -euo pipefail
+          yq -i '.signKey.fingerprint = strenv(FINGERPRINT) | .signKey.url = strenv(PAGES_URL) + "/" + strenv(PUBLIC_KEY_FILE)' artifacthub-repo.yml
+          cat artifacthub-repo.yml
+
+      - name: Publish to gh-pages
+        working-directory: pages
+        run: |
+          set -euo pipefail
+          git config user.name "$GITHUB_ACTOR"
+          git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
+          git add "${PUBLIC_KEY_FILE}" artifacthub-repo.yml
+          if git diff --cached --quiet; then
+            echo "The published key and signKey are already current."
+          else
+            git commit -m "Publish the chart signing public key (${FINGERPRINT})"
+            git push
+          fi
+
+      - name: Summary
+        run: |
+          {
+            echo "### Chart signing key"
+            echo ""
+            echo "- Fingerprint: \`${FINGERPRINT}\`"
+            echo "- Public key: ${PAGES_URL}/${PUBLIC_KEY_FILE}"
+            echo ""
+            echo "Artifact Hub picks up \`signKey\` the next time it processes the repository,"
+            echo "which for a Helm repository is the next change to index.yaml (the next chart release)."
+          } >> "$GITHUB_STEP_SUMMARY"
