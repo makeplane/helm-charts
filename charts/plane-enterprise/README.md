@@ -1785,7 +1785,7 @@ external_secrets:
     secretName: plane-rabbitmq   # {"username": "...", "password": "..."}, e.g. synced by ESO
 ```
 
-- The RabbitMQ StatefulSet gets `RABBITMQ_DEFAULT_USER` / `RABBITMQ_DEFAULT_PASS` as `secretKeyRef`s to `usernameKey` / `passwordKey` of that Secret, and `RABBITMQ_DEFAULT_VHOST` from `vhostKey` when that key is set, so the broker creates the vhost the clients use. `<release>-rabbitmq-secrets` is not rendered, and `services.rabbitmq.default_user` / `default_password` are ignored.
+- The RabbitMQ StatefulSet gets `RABBITMQ_DEFAULT_USER` / `RABBITMQ_DEFAULT_PASS` as `secretKeyRef`s to `usernameKey` / `passwordKey` of that Secret, and `RABBITMQ_DEFAULT_VHOST` from `vhostKey`, or `/` when that key isn't set, so the broker creates the vhost the clients use even if `rabbitmq_existingSecret` holds a different one. `<release>-rabbitmq-secrets` is not rendered, and `services.rabbitmq.default_user` / `default_password` are ignored.
 - Every AMQP client (the Django family, silo, live, live-exporter) gets the usual `RABBITMQ_USER` / `RABBITMQ_PASSWORD` references and the in-cluster endpoint: `<release>-rabbitmq.<namespace>.svc.<cluster domain>`, port 5672 (`servicePort` when `assign_cluster_ip: true`), vhost `/`, no TLS. `env.rabbitmq_*` are ignored; `hostKey` / `portKey` / `vhostKey` still override. `AMQP_URL` is emptied as on the remote path. Plane AI keeps its Redis broker and gets no RabbitMQ parts, as on the remote path.
 - If `rabbitmq_existingSecret` is also set it stays mounted on the broker, but its `RABBITMQ_DEFAULT_USER` / `RABBITMQ_DEFAULT_PASS` are overridden; `helm upgrade` warns.
 
