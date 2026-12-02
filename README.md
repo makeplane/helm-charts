@@ -22,6 +22,27 @@ Choose the edition you want to deploy and follow the instructions in the corresp
 - installation and upgrade steps
 - values reference and examples
 
+## Verifying a chart
+
+Every chart release is signed, and its provenance file (`.prov`) is published next to the chart
+archive. The signing key's public half is at https://helm.plane.so/pgp-public-key.asc, and its
+fingerprint is listed on the charts' Artifact Hub pages.
+
+```bash
+helm repo add plane https://helm.plane.so/
+helm pull plane/plane-enterprise --version <version> --prov   # the .tgz and its .tgz.prov
+
+curl -sO https://helm.plane.so/pgp-public-key.asc
+gpg --import pgp-public-key.asc
+gpg --fingerprint 298F46AED2651BAD        # compare with the fingerprint on Artifact Hub
+gpg --export 298F46AED2651BAD > plane-pubring.gpg
+
+helm verify plane-enterprise-<version>.tgz --keyring plane-pubring.gpg
+```
+
+`helm verify` checks the signature on the `.prov` file and that the archive's SHA-256 matches the
+one it records. `helm install --verify` and `helm pull --verify` do the same check inline.
+
 ## Choosing the right chart
 
 If you are unsure which chart to use, we generally recommend starting with the **plane-enterprise** chart. Plane Enterprise includes a free plan, and you can begin without a commercial license. If you later decide to upgrade to a paid plan, you can do so by adding a license key, there is no need to migrate data or reinstall the deployment.
