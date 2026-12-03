@@ -256,7 +256,8 @@ fips:
   # Renders PLANE_REQUIRE_FIPS=1 into the shared app env.
   requireFips: true
   # Merged into every workload's nodeSelector/tolerations, including migrator and
-  # other one-shot Jobs. A conflicting key on services.<svc>.nodeSelector wins.
+  # other one-shot Jobs, when enabled is true (ignored otherwise). A conflicting
+  # key on services.<svc>.nodeSelector wins.
   nodeSelector: {}
   tolerations: []
 
