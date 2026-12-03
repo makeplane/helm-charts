@@ -1257,7 +1257,7 @@ Operational notes:
 | services.pi.ai_providers.embedding_model.aws_region |                  us-east-1                     |          | AWS region for the embedding model (`BR_AWS_REGION`).                                                                                                                                                                      |
 | services.pi.ai_providers.embedding_model.aws_session_token |                           ""                         |          | AWS session token when using temporary credentials (`BR_AWS_SESSION_TOKEN`).                                                                                                                                               |
 
-#### Celery broker: RabbitMQ (chart 3.13.10 and later)
+#### Celery broker: RabbitMQ (chart 3.13.13 and later)
 
 Plane AI's api, worker, beat and migrator use RabbitMQ as their Celery broker, the same RabbitMQ as the rest of Plane, whatever the Redis setup (bundled, `env.remote_redis_url` or `external_secrets.redis`). The chart sends Plane AI no Redis settings. RabbitMQ is required when `services.pi.enabled` is `true`: `services.rabbitmq.local_setup` (the default), `services.rabbitmq.external_rabbitmq_url`, or `external_secrets.rabbitmq`, whose `RABBITMQ_*` parts Plane AI gets like the api does. Without one, the chart renders an empty `AMQP_URL` and `helm install` and `helm upgrade` print a warning.
 

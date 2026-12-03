@@ -219,7 +219,7 @@ See the "Keeping credentials out of values.yaml" section of the chart README.
 ────────────────────────────────────────────────────────────────────────────────
 {{- end }}
 
-{{- /* Chart 3.13.10 moved Plane AI's Celery broker from Redis to RabbitMQ. Shown on upgrades
+{{- /* Chart 3.13.13 moved Plane AI's Celery broker from Redis to RabbitMQ. Shown on upgrades
        only (a fresh install has nothing queued anywhere), and only where an earlier chart
        gave pi Redis with these values: the bundled Redis or env.remote_redis_url, or
        external_secrets.redis without a RabbitMQ URL (with one, pi already used RabbitMQ).
@@ -228,7 +228,7 @@ See the "Keeping credentials out of values.yaml" section of the chart README.
 {{- $piWasRedis := ternary (not $piAmqpUrl) (or .Values.services.redis.local_setup .Values.env.remote_redis_url) (eq (include "plane.externalRedis" .) "true") }}
 {{- if and .Values.services.pi.enabled .Release.IsUpgrade (or $piWasRedis .Values.external_secrets.pi_api_env_existingSecret) }}
 
-Note: from chart 3.13.10, Plane AI (pi) uses RabbitMQ as its Celery broker, like the rest
+Note: from chart 3.13.13, Plane AI (pi) uses RabbitMQ as its Celery broker, like the rest
 of Plane; with these values, earlier charts gave it Redis. Tasks still queued in Redis
 when pi switches over are not moved to RabbitMQ and don't run: background jobs queued
 in the minutes before the upgrade, such as vectorization, search-index updates and
