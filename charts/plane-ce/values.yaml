@@ -333,7 +333,8 @@ external_secrets:
 
 env:
   # Fail the render instead of falling back to this chart's PUBLIC example values for
-  # SECRET_KEY and LIVE_SERVER_SECRET_KEY. Recommended for anything real; defaults to
+  # SECRET_KEY and LIVE_SERVER_SECRET_KEY, or to the bundled MinIO's published root
+  # password "password" (see minio.root_password). Recommended for anything real; defaults to
   # false so existing installs keep rendering.
   requireExplicitSecrets: false
 

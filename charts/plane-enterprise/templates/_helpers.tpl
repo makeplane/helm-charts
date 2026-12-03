@@ -766,26 +766,32 @@ Charts before 3.13.12 rendered the published value "password" when none was set,
 the ingress exposes MinIO's S3 API under /<docstore_bucket>, so that login works from
 outside the cluster. Every published version keeps the login in this same Secret.
 
-An upgrade never changes the login. Anything outside the chart may use it (backup
-jobs, scripts, the console under ingress.minioHost), so only the operator rotates it,
-by setting services.minio.root_password. NOTES.txt warns while it is "password".
+An upgrade never changes a login the release already has. Anything outside the chart
+may use it (backup jobs, scripts, the console under ingress.minioHost), so only the
+operator rotates it, by setting services.minio.root_password. NOTES.txt warns while it
+is "password".
 
 In order:
   1. services.minio.root_password, when set.
   2. The value already in <release>-doc-store-secrets.
-  3. On a first install only (.Release.IsInstall), a new random password, when this
-     render reaches the cluster and so stores it for the next upgrade. Probes, in order:
-     the kube-root-ca.crt ConfigMap Kubernetes publishes into every namespace (needs only
-     `get configmaps` in the release namespace, which the chart's installer has); then,
-     only if that finds nothing, the kube-system Namespace. The second covers
-     `helm install --create-namespace`, which renders before it creates the namespace;
-     an installer that may create namespaces may read them. Without cluster access both
-     return nothing, so helm template and GitOps renders stay deterministic.
-  4. Otherwise the old "password": an upgrade whose Secret lacks the key, and renders
-     without cluster access (helm template, --dry-run=client, GitOps), where a random
-     value would change on every render. These render exactly what earlier charts did.
-     env.requireExplicitSecrets does not fail here, so an upgrade that rendered before
-     still renders.
+  3. A new random password, which the Secret then keeps for the next upgrade:
+     - on an upgrade whose Secret exists without one. Every published chart writes the
+       key whenever MinIO is bundled, so the release had no bundled MinIO (it is
+       switching from external S3 or GCS) and nothing can be using a login yet;
+     - on a first install (.Release.IsInstall), when this render reaches the cluster.
+       Probes, in order: the kube-root-ca.crt ConfigMap Kubernetes publishes into every
+       namespace (needs only `get configmaps` in the release namespace, which the
+       chart's installer has); then, only if that finds nothing, the kube-system
+       Namespace. The second covers `helm install --create-namespace`, which renders
+       before it creates the namespace. Helm does not catch lookup errors, so an
+       installer that may create namespaces but not get the kube-system Namespace
+       fails the install here and must set services.minio.root_password. Without cluster access both probes
+       return nothing, so helm template and GitOps renders stay deterministic.
+  4. Otherwise fail under env.requireExplicitSecrets, as plane.runnerHmacResolve does,
+     and else render the old "password", as earlier charts did: renders without
+     cluster access (helm template, --dry-run=client, GitOps), where a random value
+     would change on every render, and an upgrade whose Secret is missing (moving off
+     doc_store_existingSecret).
 
 Result: .Values._planeMinioPassword = dict "value" <password> "source" values|existing|generated|default
 Call with the root context.
@@ -808,9 +814,26 @@ Call with the root context.
 {{- if and .Release.IsInstall (not $reachable) -}}
 {{- $reachable = lookup "v1" "Namespace" "" "kube-system" -}}
 {{- end -}}
-{{- if and .Release.IsInstall $reachable -}}
+{{- if or $existing (and .Release.IsInstall $reachable) -}}
 {{- $value = randAlphaNum 40 -}}
 {{- $source = "generated" -}}
+{{- else if .Values.env.requireExplicitSecrets -}}
+{{- fail (printf `
+env.requireExplicitSecrets is on and the bundled MinIO has no root password.
+
+This render found none to keep and cannot generate one: it has no cluster access
+(helm template, --dry-run=client and GitOps renderers), or %[1]s-doc-store-secrets
+is missing on an upgrade. Without the flag it would render the published default
+"password", which works from outside the cluster through the ingress.
+
+Set %[2]s (at most 40 characters), for example:
+
+  openssl rand -hex 20
+
+To keep the login a running release already has, set it to MINIO_ROOT_PASSWORD from
+Secret %[1]s-doc-store-secrets instead. Changing it on a running install is safe:
+MinIO restarts with the new value and keeps every file.
+` .Release.Name "services.minio.root_password") -}}
 {{- else -}}
 {{- $value = "password" -}}
 {{- $source = "default" -}}

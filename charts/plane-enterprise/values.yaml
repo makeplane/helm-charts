@@ -1247,7 +1247,9 @@ env:
   # for SECRET_KEY, AES_SECRET_KEY, LIVE_SERVER_SECRET_KEY, PI_INTERNAL_SECRET,
   # SILO_HMAC_SECRET_KEY and CURSOR_WEBHOOK_SECRET. (RUNNER_HMAC_SECRET_KEY has no
   # example value; the chart generates one, and this only makes a render that cannot
-  # keep a generated key fail instead of leaving it empty.) Recommended for production;
+  # keep a generated key fail instead of leaving it empty.) It also fails a render that
+  # would give the bundled MinIO the published root password "password" (see
+  # services.minio.root_password). Recommended for production;
   # defaults to false so existing installs keep rendering. Will default to true in
   # the next major version.
   requireExplicitSecrets: false

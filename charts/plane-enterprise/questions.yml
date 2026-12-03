@@ -2245,7 +2245,7 @@ questions:
   group: "Service Account"
 - variable: env.requireExplicitSecrets
   label: "Refuse to Render Default Signing Keys"
-  description: "Fails the install instead of falling back to the published defaults for SECRET_KEY and friends. Worth turning on once the keys come from a Secret."
+  description: "Fails the install instead of falling back to the published defaults for SECRET_KEY and friends, or to the bundled MinIO's published root password. Worth turning on once the keys come from a Secret."
   type: boolean
   default: false
   group: "Service Account"

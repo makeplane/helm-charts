@@ -709,7 +709,7 @@ questions:
   group: "Service Account"
 - variable: env.requireExplicitSecrets
   label: "Refuse to Render Default Signing Keys"
-  description: "Fails the render instead of falling back to this chart's PUBLIC example values for SECRET_KEY and LIVE_SERVER_SECRET_KEY."
+  description: "Fails the render instead of falling back to this chart's PUBLIC example values for SECRET_KEY and LIVE_SERVER_SECRET_KEY, or to the bundled MinIO's published root password."
   type: boolean
   default: false
   group: "Service Account"
