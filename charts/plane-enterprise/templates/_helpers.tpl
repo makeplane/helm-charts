@@ -224,8 +224,9 @@ the root context, e.g.:
 */}}
 {{- define "plane.image" -}}
 {{- $repo := .image | default .default -}}
-{{- if and .root.Values.fips.enabled (eq $repo .default) -}}
-{{- $repo = printf "%s%s" $repo .root.Values.fips.imageSuffix -}}
+{{- $fips := .root.Values.fips | default dict -}}
+{{- if and $fips.enabled (eq $repo .default) -}}
+{{- $repo = printf "%s%s" $repo ($fips.imageSuffix | default "-fips") -}}
 {{- end -}}
 {{- printf "%s:%s" $repo .root.Values.planeVersion -}}
 {{- end -}}
@@ -237,7 +238,7 @@ the FIPS image runs as a different uid with its own writable path; set it
 explicitly to override either way.
 */}}
 {{- define "plane.argusDataDir" -}}
-{{- .Values.env.argus_envs.data_dir | default (ternary "/app/data" "/home/nonroot/data" .Values.fips.enabled) -}}
+{{- .Values.env.argus_envs.data_dir | default (ternary "/app/data" "/home/nonroot/data" (.Values.fips | default dict).enabled) -}}
 {{- end -}}
 
 {{/*
