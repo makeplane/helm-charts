@@ -54,7 +54,7 @@ spec:
         checksum/doc-store: {{ include (print .Template.BasePath "/config-secrets/doc-store.yaml") . | sha256sum | quote }}
       {{- end }}
     spec:
-      {{- include "plane.podScheduling" .Values.services.minio }}
+      {{- include "plane.podScheduling" (dict "svc" .Values.services.minio "root" $) }}
       containers:
       - image: {{ .Values.services.minio.image }}
         imagePullPolicy: {{ .Values.services.minio.pullPolicy | default "IfNotPresent" }}
@@ -118,7 +118,7 @@ spec:
     metadata:
       namespace: {{ .Release.Namespace }}
     spec:
-      {{- include "plane.podScheduling" .Values.services.minio }}
+      {{- include "plane.podScheduling" (dict "svc" .Values.services.minio "root" $) }}
       restartPolicy: OnFailure
       initContainers:
         - name: init

@@ -482,7 +482,7 @@ ingress:
    Copy the format of constants below, paste it on Terminal to start setting environment variables, set values for each variable, and hit ENTER or RETURN.
 
    ```bash
-   PLANE_VERSION=v4.1.2 # or the last released version
+   PLANE_VERSION=v4.1.3 # or the last released version
    DOMAIN_NAME=<subdomain.domain.tld or domain.tld>
    ```
 
@@ -538,7 +538,7 @@ ingress:
 
      Make sure you set the minimum required values as below.
 
-     - `planeVersion: v4.1.2 <or the last released version>`
+     - `planeVersion: v4.1.3 <or the last released version>`
      - `license.licenseDomain: <The domain you have specified to host Plane>`
      - `ingress.enabled: <true | false>`
      - `ingress.controller: <traefik | openshift | nginx — required unless ingressClass is exactly nginx/openshift/traefik*>`
@@ -565,7 +565,7 @@ ingress:
 
 | Setting               |      Default      | Required | Description                                                                                                                                                                          |
 | --------------------- | :---------------: | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| planeVersion          |      v4.1.2       |   Yes    | Specifies the version of Plane to be deployed. Copy this from prime.plane.so.                                                                                                        |
+| planeVersion          |      v4.1.3       |   Yes    | Specifies the version of Plane to be deployed. Copy this from prime.plane.so.                                                                                                        |
 | license.licenseDomain | plane.example.com |   Yes    | The fully-qualified domain name (FQDN) in the format `sudomain.domain.tld` or `domain.tld` that the license is bound to. It is also attached to your `ingress` host to access Plane. |
 | license.licenseServer | https://prime.plane.so | | License server the instance activates and syncs with. Keep the default for online installs. |
 
@@ -577,6 +577,29 @@ ingress:
 | airgapped.s3Secrets     |   []    |    No    | **(Deprecated, backward compatibility)** Custom S3 CA configuration moved to the top-level `customCA` section and no longer requires airgapped mode. Still honored as a fallback when `customCA.*` is unset. Prefer `customCA.s3Secrets`.                                                                              |
 | airgapped.s3SecretName  |   ""    |    No    | **(Deprecated, backward compatibility)** Single-secret fallback. Used only when no `customCA.*` and no `airgapped.s3Secrets` are set. Prefer `customCA.s3Secrets`.                                                                                                                                                    |
 | airgapped.s3SecretKey   |   ""    |    No    | **(Deprecated, backward compatibility)** Key (filename) of the cert file for the deprecated single-secret fallback. Set together with `airgapped.s3SecretName`.                                                                                                                                                       |
+
+### FIPS
+
+Set `fips.enabled: true` to run every default `makeplane/*-commercial` image under its FIPS
+build, without overriding `services.<svc>.image` on each one individually — so a new workload
+added later doesn't silently run non-FIPS because nobody remembered to override it. It also
+renders `PLANE_REQUIRE_FIPS=1` into the shared app env, and lets you steer every workload
+(including the migrator and other one-shot Jobs) onto FIPS-capable nodes with one
+`nodeSelector`/`tolerations` pair instead of setting it per service.
+
+| Setting           | Default | Required | Description                                                                                                                                                                                                                 |
+| ------------------ | :-----: | :------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| fips.enabled       |  false  |    No    | Appends `fips.imageSuffix` to every default `makeplane/*-commercial` image repo and renders `PLANE_REQUIRE_FIPS` (see `fips.requireFips`). A `services.<svc>.image` already pointed at a custom repo is used as-is, with no suffix. |
+| fips.imageSuffix   | "-fips" |    No    | Suffix appended to the default repo of every commercial image when `fips.enabled`, e.g. `makeplane/backend-commercial` → `makeplane/backend-commercial-fips`.                                                             |
+| fips.requireFips   |  true   |    No    | Renders `PLANE_REQUIRE_FIPS=1` into the shared app env when `fips.enabled`.                                                                                                                                                 |
+| fips.nodeSelector  |   {}    |    No    | Merged into every workload's `nodeSelector`, including the migrator and other one-shot Jobs. A conflicting key already set on `services.<svc>.nodeSelector` wins.                                                         |
+| fips.tolerations   |   []    |    No    | Merged into every workload's `tolerations`, including the migrator and other one-shot Jobs.                                                                                                                                |
+
+Every image the toggle switches has a published FIPS build, `makeplane/argus-commercial-fips`
+included. The one exception is the offline docs image (`services.docs`): it has its own version
+tag and no FIPS build, so `fips.enabled` leaves it as-is. It serves static pages and does no
+cryptography of its own. Third-party images (`iframely`, `drawio`, `plane-mcp-server`) and the
+bundled datastores are not `makeplane/*-commercial` images and are never suffixed.
 
 ### Custom CA Certificates
 
@@ -905,7 +928,7 @@ Mapping updates and rebuilds of existing indexes stay manual, from an api pod: `
 
 The ingress forwards `/<env.docstore_bucket>` to MinIO's S3 API, because the browser downloads files with signed URLs on the app host. That makes the MinIO login usable from outside the cluster.
 
-- **Password.** Since 3.13.11 a first `helm install` with an empty `services.minio.root_password` generates a password, and later upgrades keep it. An upgrade never changes the password of an existing release: one installed with an older chart keeps `password` (the old default), and `NOTES.txt` warns while it does. To replace it, set `services.minio.root_password` (`openssl rand -hex 20`) and upgrade. MinIO keeps every file across a password change, and the chart restarts MinIO and the app with the new value. Anything else that uses the MinIO login (backup jobs, scripts, the console) needs the new value too.
+- **Password.** Since 3.13.12 a first `helm install` with an empty `services.minio.root_password` generates a password, and later upgrades keep it. An upgrade never changes the password of an existing release: one installed with an older chart keeps `password` (the old default), and `NOTES.txt` warns while it does. To replace it, set `services.minio.root_password` (`openssl rand -hex 20`) and upgrade. MinIO keeps every file across a password change, and the chart restarts MinIO and the app with the new value. Anything else that uses the MinIO login (backup jobs, scripts, the console) needs the new value too.
 - **Public reads.** The bucket Job used to run `mc anonymous set download`, which let anyone list and download the whole bucket. It now allows only downloading a file by its path, which old direct links from before Plane's v2 asset endpoints still need, and never listing. Set `services.minio.anonymous_object_read: false` to turn public reads off completely. Set it here rather than with `mc`: the Job re-applies the policy on every upgrade.
 
 ### Web Deployment
@@ -1130,7 +1153,7 @@ env:
 | Setting                                         |          Default           |                Required                | Description                                                                                                                                                                                                                   |
 | ----------------------------------------------- | :------------------------: | :------------------------------------: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | services.argus.enabled                          |           false            |                                        | Install the Argus sensitive-data & PII scanner. Pinned to a single replica with `strategy: Recreate` (see the operational notes below); there is intentionally no `replicas` key.                                             |
-| services.argus.image                            | makeplane/argus-commercial |                                        | This deployment needs a preconfigured docker image to function. Use `makeplane/argus-commercial-fips` together with `env.argus_envs.data_dir=/app/data` for the FIPS build.                                                    |
+| services.argus.image                            | makeplane/argus-commercial |                                        | This deployment needs a preconfigured docker image to function. `makeplane/argus-commercial-fips` is **not published yet** — do not rely on `fips.enabled` for Argus; keep `services.argus.enabled: false`, or set this to a working image, while FIPS is on.                 |
 | services.argus.pullPolicy                       |           Always           |                                        | Using this key, user can set the pull policy for the deployment of `argus`.                                                                                                                                                   |
 | services.argus.memoryLimit                      |           1000Mi           |                                        | Every deployment in kubernetes can be set to use maximum memory they are allowed to use. This key sets the memory limit for this deployment to use.                                                                           |
 | services.argus.cpuLimit                         |            500m            |                                        | Every deployment in kubernetes can be set to use maximum cpu they are allowed to use. This key sets the cpu limit for this deployment to use.                                                                                 |
@@ -1149,7 +1172,7 @@ env:
 | env.argus_envs.content_database_url             |             ""             |                                        | Optional read replica for content scans (`ARGUS_CONTENT_DATABASE_URL`). Empty falls back to `services.postgres.read_replica.remote_url` when the replica is enabled, else to the main DSN. Stored in the argus Secret.         |
 | env.argus_envs.schema                           |           argus            |                                        | Schema Argus creates and owns inside the Plane database (`ARGUS_SCHEMA`). Plane's own tables are never written.                                                                                                               |
 | env.argus_envs.base_path                        |           /argus           |                                        | Route mount prefix (`ARGUS_BASE_PATH`); also the ingress path. Every route including `/healthz` is served under it, so it must equal the web build's `VITE_ARGUS_BASE_PATH` (defaults to `/argus`) or every call 404s.         |
-| env.argus_envs.data_dir                         |     /home/nonroot/data     |                                        | Directory findings-export CSVs are written to (`ARGUS_DATA_DIR`); the chart mounts an `emptyDir` there so it is writable under any UID. Use `/app/data` with the FIPS image.                                                   |
+| env.argus_envs.data_dir                         |             ""              |                                        | Directory findings-export CSVs are written to (`ARGUS_DATA_DIR`); the chart mounts an `emptyDir` there so it is writable under any UID. Empty resolves to `/home/nonroot/data`, or `/app/data` when `fips.enabled`; set explicitly to override either way.                     |
 | env.argus_envs.cors_allowed_origins             |             ""             |                                        | Browser origins allowed to call Argus cross-origin (`CORS_ALLOWED_ORIGINS`). Empty is correct for the path-routed (same-origin) setup; `*` is rejected at startup because Argus always sends credentials.                      |
 | env.argus_envs.trusted_proxies                  |             ""             |                                        | Comma-separated IPs/CIDRs of your ingress (`ARGUS_TRUSTED_PROXIES`), e.g. `10.0.0.0/8,172.16.0.0/12`. Empty trusts no proxy, so audit rows record the ingress IP rather than the end user's.                                   |
 | env.argus_envs.metrics_addr                     |       127.0.0.1:9100       |                                        | Private `/metrics` listener (`ARGUS_METRICS_ADDR`), never on the browser-facing port. The loopback default is unreachable from a cluster scraper; use `:9100` to expose it on the pod network, or `""` to disable metrics.    |
