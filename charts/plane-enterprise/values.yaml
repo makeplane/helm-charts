@@ -74,6 +74,13 @@ ingress:
     # Set explicitly only if your Traefik install renamed the default entrypoints,
     # e.g. entryPoints: ['websecure', 'web'] or ['https'].
     entryPoints: []
+    # The IngressRoute's class, rendered as spec.ingressClassName (read by Traefik v3.7+)
+    # and the kubernetes.io/ingress.class annotation (read by older Traefik). For a cluster that runs more than one
+    # Traefik and filters routes with --providers.kubernetescrd.ingressClass (e.g. a
+    # public and an internal one). Leave empty unless yours does: a Traefik with no
+    # ingressClass set serves only routes with no class or class 'traefik', and
+    # silently ignores any other value, so a wrong value here unpublishes Plane.
+    ingressClassName: ''
   # Only read on the openshift path (see controller above).
   openshift:
     # HAProxy's per-route timeout. The router default is 30s, which severs
@@ -237,6 +244,23 @@ podDisruptionBudget:
   # minAvailable: 1
   unhealthyPodEvictionPolicy: AlwaysAllow
 
+# Steers every DEFAULT makeplane/*-commercial image, and workload scheduling, onto
+# FIPS. Without this, a FIPS deployment needs a services.<svc>.image override per
+# service plus a nodeSelector/toleration on every workload, and a new workload
+# added later silently runs non-FIPS until someone remembers to override it.
+fips:
+  enabled: false
+  # Appended to every default makeplane/*-commercial repo when enabled. An explicit
+  # services.<svc>.image override is used as-is and never gets this suffix.
+  imageSuffix: "-fips"
+  # Renders PLANE_REQUIRE_FIPS=1 into the shared app env.
+  requireFips: true
+  # Merged into every workload's nodeSelector/tolerations, including migrator and
+  # other one-shot Jobs, when enabled is true (ignored otherwise). A conflicting
+  # key on services.<svc>.nodeSelector wins.
+  nodeSelector: {}
+  tolerations: []
+
 services:
   redis:
     local_setup: true
@@ -326,7 +350,16 @@ services:
     volumeSize: 3Gi
     pullPolicy: IfNotPresent
     root_user: admin
-    root_password: password
+    # Empty: keep the password this release already has; a first `helm install` generates one
+    # (see plane.minioPasswordResolve). Upgrades never change it, so a release installed with
+    # an older chart keeps the old default "password" until you set one here. helm template and
+    # GitOps renders must set it too (`openssl rand -hex 20`, at most 40 characters). Changing
+    # it on a running install is safe: MinIO restarts with it and keeps every file.
+    root_password: ''
+    # Anonymous clients may download a file by its path, which links written before Plane's
+    # v2 asset endpoints still need. Listing the bucket is never allowed. false turns public
+    # reads off completely, for installs with no files uploaded before Plane v0.23.
+    anonymous_object_read: true
     # MINIO_IDLE_TIMEOUT: how long MinIO keeps a stalled or idle connection open.
     # Empty keeps MinIO's 30s default. A large import (e.g. Confluence) can fail with
     # ECONNRESET "aborted" when silo pauses its read longer than that; set e.g. 1h.
@@ -1223,7 +1256,9 @@ env:
   # for SECRET_KEY, AES_SECRET_KEY, LIVE_SERVER_SECRET_KEY, PI_INTERNAL_SECRET,
   # SILO_HMAC_SECRET_KEY and CURSOR_WEBHOOK_SECRET. (RUNNER_HMAC_SECRET_KEY has no
   # example value; the chart generates one, and this only makes a render that cannot
-  # keep a generated key fail instead of leaving it empty.) Recommended for production;
+  # keep a generated key fail instead of leaving it empty.) It also fails a render that
+  # would give the bundled MinIO the published root password "password" (see
+  # services.minio.root_password). Recommended for production;
   # defaults to false so existing installs keep rendering. Will default to true in
   # the next major version.
   requireExplicitSecrets: false
@@ -1417,7 +1452,9 @@ env:
     base_path: '/argus'
     # Where findings-export CSVs are written (an emptyDir is mounted here).
     # /home/nonroot/data for makeplane/argus-commercial; the FIPS image uses /app/data.
-    data_dir: '/home/nonroot/data'
+    # Empty resolves to one of those based on fips.enabled; set explicitly to
+    # override either way.
+    data_dir: ''
     # Empty is correct for path-routed (same-origin) deployments. Argus always
     # sends credentials, so '*' is rejected at startup.
     cors_allowed_origins: ''

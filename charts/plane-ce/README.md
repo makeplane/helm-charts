@@ -110,7 +110,7 @@ Until you run this the broker is fully supported on 4.2 and Plane works normally
        helm upgrade --install plane-app makeplane/plane-ce \
            --create-namespace \
            --namespace plane-ce \
-           --set planeVersion=v1.4.3 \
+           --set planeVersion=v1.5.1 \
            --set ingress.appHost="plane.example.com" \
            --set ingress.minioHost="plane-minio.example.com" \
            --set ingress.rabbitmqHost="plane-mq.example.com" \
@@ -229,7 +229,7 @@ The default value is `"traefik"`. If you previously relied on the implicit defau
 
 | Setting      | Default | Required | Description |
 | ------------ | :-----: | :------: | ----------- |
-| planeVersion | v1.4.3  |   Yes    |             |
+| planeVersion | v1.5.1  |   Yes    |             |
 | rolloutOnUpgrade | auto |       | When `helm upgrade` restarts pods. Every workload carries `checksum/config`, a hash of the config this chart renders for it, so a change to the image tag, the pod spec or that config restarts it and nothing else does. `auto` also restarts on every upgrade when the image tag isn't a release version (doesn't start with `1.2` or `v1.2`, e.g. `stable`, `latest`, a branch tag), because a hash can't see a new build pushed under the same tag. `always` restarts every workload on every upgrade (the behaviour before 1.9.0); `never` restarts only on a tag, spec or config change. |
 
 ### Postgress DB Setup
@@ -305,7 +305,8 @@ The default value is `"traefik"`. If you previously relied on the implicit defau
 | minio.pullPolicy             |           IfNotPresent            |          | Using this key, user can set the pull policy for the stateful deployment of `minio`. (must be set when `minio.local_setup=true`)                                                                                                                                                                                                                         |
 | minio.volumeSize             |                5Gi                |          | While setting up the stateful deployment, while creating the persistant volume, volume allocation size need to be provided. This key helps you set the volume allocation size. Unit of this value must be in Mi (megabyte) or Gi (gigabyte)                                                                                                              |
 | minio.root_user              |               admin               |          | Storage credentials are requried to access the hosted stateful deployment of `minio`. Use this key to set the username for the stateful deployment.                                                                                                                                                                                                      |
-| minio.root_password          |             password              |          | Storage credentials are requried to access the hosted stateful deployment of `minio`. Use this key to set the password for the stateful deployment.                                                                                                                                                                                                      |
+| minio.root_password          |                                   |          | Root password of the bundled `minio`, also used by the app. Empty keeps the password this release already has; a first `helm install` generates one. An upgrade never changes it, and renders without cluster access (`helm template`, GitOps) use the old `password`, so set it there with `openssl rand -hex 20` (MinIO accepts at most 40 characters). Changing it on a running install is safe: `minio` and the app restart with the new value and every file stays. |
+| minio.anonymous_object_read  |               true                |          | `true` lets anonymous clients download a file by its path, which links written before Plane's v2 asset endpoints (v0.23) still need. Listing the bucket is never allowed. `false` turns public reads off completely. |
 | minio.env.minio_endpoint_ssl |               false               |          | (Optional) Env to enforce HTTPS when connecting to minio uploads bucket                                                                                                                                                                                                                                                                                  |
 | env.docstore_bucket          |              uploads              |   Yes    | Storage bucket name is required as part of configuration. This is where files will be uploaded irrespective of if you are using `Minio` or external `S3` (or compatible) storage service                                                                                                                                                                 |
 | env.doc_upload_size_limit    |              5242880              |   Yes    | Document Upload Size Limit (default to 5Mb)                                                                                                                                                                                                                                                                                                              |
@@ -320,6 +321,15 @@ The default value is `"traefik"`. If you previously relied on the implicit defau
 | minio.affinity               |                {}                 |          | This key allows you to set the affinity rules for the stateful deployment of `minio`. This is useful when you want to control how pods are scheduled on nodes in your Kubernetes cluster.                                                                                                                                                                |
 | minio.labels | {} |  | This key allows you to set custom labels for the stateful deployment of `minio`. This is useful for organizing and selecting resources in your Kubernetes cluster. |
 | minio.annotations | {} |  | This key allows you to set custom annotations for the stateful deployment of `minio`. This is useful for adding metadata or configuration hints to your resources. |
+
+#### Bundled MinIO: login and public reads
+
+The ingress forwards `/<env.docstore_bucket>` to MinIO's S3 API, because the browser downloads files with signed URLs on the app host. That makes the MinIO login usable from outside the cluster.
+
+- **Password.** Since 1.9.3, while `minio.root_password` is empty, an upgrade keeps the password that `<release>-doc-store-secrets` already holds. A release installed with an older chart and no password set holds `password`, the old default, and `NOTES.txt` warns while it does. When there is none to keep, the chart generates one: on a first `helm install`, and on an upgrade that switches from external storage to the bundled MinIO. Setting `minio.root_password` replaces the password on that upgrade, so to rotate it, set it (`openssl rand -hex 20`) and upgrade. MinIO keeps every file across a password change, and the chart restarts MinIO and the app with the new value. Anything else that uses the MinIO login (backup jobs, scripts, the console) needs the new value too.
+- **Renders without cluster access.** `helm template`, `--dry-run=client` and GitOps renderers can neither read a stored password nor keep a generated one, so they render `password` unless `minio.root_password` is set, and fail instead with `env.requireExplicitSecrets: true`. `helm install --create-namespace` checks for the `kube-system` Namespace to tell a live install from an offline render, so its installer needs `get` on Namespaces; without it the install fails, and you must set `minio.root_password`.
+- **Public reads.** The bucket Job used to run `mc anonymous set download`, which let anyone list and download the whole bucket. It now allows only downloading a file by its path, which old direct links from before Plane's v2 asset endpoints still need, and never listing. Set `minio.anonymous_object_read: false` to turn public reads off completely. Set it here rather than with `mc`: the Job re-applies the policy on every upgrade.
+- **Upgrading to 1.9.3** restarts the MinIO pod once (it gains a `checksum/doc-store` annotation), so file uploads and downloads pause for the few seconds MinIO takes to start.
 
 
 ### Web Deployment
