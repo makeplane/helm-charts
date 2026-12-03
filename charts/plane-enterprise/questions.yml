@@ -123,7 +123,7 @@ questions:
 
 - variable: fips.enabled
   label: "FIPS Mode Enabled"
-  description: "Appends fips.imageSuffix to every default makeplane/*-commercial image and renders PLANE_REQUIRE_FIPS=1. makeplane/argus-commercial-fips is not published yet, so keep services.argus.enabled false, or set an explicit services.argus.image, while this is on."
+  description: "Appends fips.imageSuffix to every default makeplane/*-commercial image and renders PLANE_REQUIRE_FIPS=1. The offline docs image (services.docs) has no FIPS build and is used as-is."
   type: boolean
   default: false
   group: "FIPS Setup"

@@ -595,10 +595,11 @@ renders `PLANE_REQUIRE_FIPS=1` into the shared app env, and lets you steer every
 | fips.nodeSelector  |   {}    |    No    | Merged into every workload's `nodeSelector`, including the migrator and other one-shot Jobs. A conflicting key already set on `services.<svc>.nodeSelector` wins.                                                         |
 | fips.tolerations   |   []    |    No    | Merged into every workload's `tolerations`, including the migrator and other one-shot Jobs.                                                                                                                                |
 
-`makeplane/argus-commercial-fips` is **not published yet**. If `fips.enabled` is true, either
-keep `services.argus.enabled: false`, or set an explicit `services.argus.image` pointing at a
-working image — otherwise Argus's `Deployment` and migrate `Job` resolve to an image that does
-not exist.
+Every image the toggle switches has a published FIPS build, `makeplane/argus-commercial-fips`
+included. The one exception is the offline docs image (`services.docs`): it has its own version
+tag and no FIPS build, so `fips.enabled` leaves it as-is. It serves static pages and does no
+cryptography of its own. Third-party images (`iframely`, `drawio`, `plane-mcp-server`) and the
+bundled datastores are not `makeplane/*-commercial` images and are never suffixed.
 
 ### Custom CA Certificates
 
