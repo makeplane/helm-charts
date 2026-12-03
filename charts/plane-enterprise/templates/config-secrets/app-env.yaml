@@ -223,7 +223,8 @@ data:
   IS_AIRGAPPED: "1"
   {{- end }}
 
-  {{- if and .Values.fips.enabled .Values.fips.requireFips }}
+  {{- $fips := .Values.fips | default dict }}
+  {{- if and $fips.enabled $fips.requireFips }}
   PLANE_REQUIRE_FIPS: "1"
   {{- end }}
 
