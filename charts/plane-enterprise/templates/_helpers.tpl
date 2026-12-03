@@ -101,17 +101,20 @@ leaving a pod unschedulable.
 {{- end }}
 
 {{/*
-nodeSelector/tolerations/affinity for one workload, merged with the global
-fips.nodeSelector/fips.tolerations so a FIPS node pool can be declared once
-instead of on every service. The per-service value wins on a nodeSelector key
-conflict; tolerations from both are concatenated. Call with a dict carrying
+nodeSelector/tolerations/affinity for one workload. When fips.enabled, it is
+merged with the global fips.nodeSelector/fips.tolerations so a FIPS node pool
+can be declared once instead of on every service; when fips.enabled is false
+those two are ignored, so turning FIPS off also takes the pods off the FIPS
+pool. The per-service value wins on a nodeSelector key conflict; tolerations
+from both are concatenated. Call with a dict carrying
 the workload's own svc values and the root context, e.g.:
 
   {{- include "plane.podScheduling" (dict "svc" .Values.services.api "root" $) }}
 */}}
 {{- define "plane.podScheduling" -}}
 {{- $svc := .svc | default dict -}}
-{{- $fips := .root.Values.fips | default dict -}}
+{{- $fipsValues := .root.Values.fips | default dict -}}
+{{- $fips := ternary $fipsValues (dict) ($fipsValues.enabled | default false) -}}
   {{- with (merge (dict) ($svc.nodeSelector | default dict) ($fips.nodeSelector | default dict)) }}
       nodeSelector: {{ toYaml . | nindent 8 }}
   {{- end }}
