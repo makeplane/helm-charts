@@ -62,7 +62,7 @@ spec:
       annotations:
         {{- include "plane.podAnnotations" . | nindent 8 }}
     spec:
-      {{- include "plane.podScheduling" .Values.services.api }}
+      {{- include "plane.podScheduling" (dict "svc" .Values.services.api "root" $) }}
       {{- include "plane.podSecurityContext" . }}
       {{- with (include "plane.s3CAVolumes" .) }}
 {{ . | indent 6 }}
@@ -70,7 +70,7 @@ spec:
       containers:
       - name: {{ .Release.Name }}-api-search-index
         {{- include "plane.containerSecurityContext" . }}
-        image: {{ .Values.services.api.image | default "makeplane/backend-commercial" }}:{{ .Values.planeVersion }}
+        image: {{ include "plane.image" (dict "image" .Values.services.api.image "default" "makeplane/backend-commercial" "root" $) }}
         imagePullPolicy: {{ .Values.services.api.pullPolicy | default "Always" }}
         resources:
           requests:
