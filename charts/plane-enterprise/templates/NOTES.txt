@@ -232,7 +232,8 @@ Note: from chart 3.13.13, Plane AI (pi) uses RabbitMQ as its Celery broker, like
 of Plane; with these values, earlier charts gave it Redis. Tasks still queued in Redis
 when pi switches over are not moved to RabbitMQ and don't run: background jobs queued
 in the minutes before the upgrade, such as vectorization, search-index updates and
-agent runs. Periodic jobs are queued again on their next run. pi needs RabbitMQ:
+agent runs. Periodic jobs are queued again on their next run. To run the ones left in
+Redis, see "Draining Plane AI's Redis queues" in the chart README. pi needs RabbitMQ:
 services.rabbitmq.local_setup (the default), services.rabbitmq.external_rabbitmq_url
 or external_secrets.rabbitmq.
 {{- with .Values.external_secrets.pi_api_env_existingSecret }}

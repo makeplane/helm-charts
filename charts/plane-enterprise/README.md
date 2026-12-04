@@ -1261,10 +1261,41 @@ Operational notes:
 
 Plane AI's api, worker, beat and migrator use RabbitMQ as their Celery broker, the same RabbitMQ as the rest of Plane, whatever the Redis setup (bundled, `env.remote_redis_url` or `external_secrets.redis`). The chart sends Plane AI no Redis settings. RabbitMQ is required when `services.pi.enabled` is `true`: `services.rabbitmq.local_setup` (the default), `services.rabbitmq.external_rabbitmq_url`, or `external_secrets.rabbitmq`, whose `RABBITMQ_*` parts Plane AI gets like the api does. Without one, the chart renders an empty `AMQP_URL` and `helm install` and `helm upgrade` print a warning.
 
-Upgrading from 3.13.9 or earlier: those charts gave Plane AI Redis as its broker, unless `external_secrets.redis` was set together with the bundled RabbitMQ or `services.rabbitmq.external_rabbitmq_url` (then it already used RabbitMQ). When it was Redis:
+Upgrading from 3.13.12 or earlier: those charts gave Plane AI Redis as its broker, unless `external_secrets.redis` was set together with the bundled RabbitMQ or `services.rabbitmq.external_rabbitmq_url` (then it already used RabbitMQ, and nothing below applies). When it was Redis:
 
-- Tasks still queued in Redis when Plane AI switches over aren't moved to RabbitMQ and don't run. These are background jobs queued in the minutes before the upgrade, such as vectorization, search-index updates and agent runs. Periodic jobs are queued again on their next run.
+- Tasks still queued in Redis when Plane AI switches over aren't moved to RabbitMQ and don't run. These are background jobs queued in the minutes before the upgrade, such as vectorization, search-index updates and agent runs. Periodic jobs are queued again on their next run. To keep them, drain the queues first, as below.
 - With `external_secrets.pi_api_env_existingSecret`, the broker comes from your Secret: leave `CELERY_BROKER_URL` out of it or empty, and set `AMQP_URL` to your RabbitMQ. A Redis URL in `CELERY_BROKER_URL` keeps Plane AI on Redis.
+
+##### Draining Plane AI's Redis queues before the upgrade
+
+Plane AI's worker keeps reading Redis until the upgrade replaces it, so stop new tasks and let it finish the queued ones first. The examples use release `plane-app` in namespace `plane-ns`.
+
+1. Stop the Plane AI api and beat, which queue the tasks. Plane AI is unavailable in the app from here until the upgrade finishes.
+
+   ```bash
+   kubectl -n plane-ns scale deployment plane-app-pi-api-wl plane-app-pi-beat-wl --replicas=0
+   ```
+
+2. Wait until the worker has emptied the queues. Check the Redis database that Plane AI used: the bundled Redis, or the one in `env.remote_redis_url` or your `CELERY_BROKER_URL`. All three counts must be `0`. This usually takes a few minutes; an agent run already in progress can take up to 15.
+
+   ```bash
+   # Bundled Redis. For a remote one, run redis-cli -u '<its URL>' LLEN plane_pi_queue, and so on.
+   kubectl -n plane-ns exec plane-app-redis-wl-0 -- redis-cli LLEN plane_pi_queue
+   kubectl -n plane-ns exec plane-app-redis-wl-0 -- redis-cli LLEN plane_pi_agent_queue
+   kubectl -n plane-ns exec plane-app-redis-wl-0 -- redis-cli HLEN unacked
+   ```
+
+3. Run `helm upgrade` as usual. It starts the api and beat again, now on RabbitMQ.
+
+Already upgraded without draining? The tasks stay in Redis until something reads them. Point the worker back at Redis until the counts above reach `0`, then remove the override. Tasks queued in the meantime wait in RabbitMQ and run once it's removed.
+
+```bash
+kubectl -n plane-ns set env deployment/plane-app-pi-worker-wl CELERY_BROKER_URL='<the Redis URL Plane AI used before>'
+# once all three counts are 0:
+kubectl -n plane-ns set env deployment/plane-app-pi-worker-wl CELERY_BROKER_URL-
+```
+
+A later `helm upgrade` doesn't remove a variable set this way, so remove it yourself.
 
 ### Plane AI (PI) Worker Deployment
 
