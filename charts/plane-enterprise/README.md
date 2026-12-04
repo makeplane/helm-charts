@@ -1270,13 +1270,14 @@ Upgrading from 3.13.12 or earlier: those charts gave Plane AI Redis as its broke
 
 Plane AI's worker keeps reading Redis until the upgrade replaces it, so stop new tasks and let it finish the queued ones first. The examples use release `plane-app` in namespace `plane-ns`.
 
-1. Stop the Plane AI api and beat, which queue the tasks. Plane AI is unavailable in the app from here until the upgrade finishes.
+1. Stop the Plane AI api and beat, which queue the tasks, and wait until their pods are gone: a pod that is still shutting down can queue one more. Plane AI is unavailable in the app from here until the upgrade finishes.
 
    ```bash
    kubectl -n plane-ns scale deployment plane-app-pi-api-wl plane-app-pi-beat-wl --replicas=0
+   kubectl -n plane-ns wait --for=delete pod -l 'app.name in (plane-ns-plane-app-pi-api,plane-ns-plane-app-pi-beat)' --timeout=5m
    ```
 
-2. Wait until the worker has emptied the queues. Check the Redis database that Plane AI used: the bundled Redis, or the one in `env.remote_redis_url` or your `CELERY_BROKER_URL`. All three counts must be `0`. This usually takes a few minutes; an agent run already in progress can take up to 15.
+2. Wait until the worker has emptied the queues. Check the Redis database that Plane AI used: the bundled Redis, or the one in `env.remote_redis_url` or your `CELERY_BROKER_URL`. All three counts must be `0`, which usually takes a few minutes. `unacked` counts the tasks of every Celery app on that database. Plane runs no other there, so a count that stays above `0` means another app of yours shares it; check that app's tasks are not Plane AI's.
 
    ```bash
    # Bundled Redis. For a remote one, run redis-cli -u '<its URL>' LLEN plane_pi_queue, and so on.
@@ -1285,7 +1286,9 @@ Plane AI's worker keeps reading Redis until the upgrade replaces it, so stop new
    kubectl -n plane-ns exec plane-app-redis-wl-0 -- redis-cli HLEN unacked
    ```
 
-3. Run `helm upgrade` as usual. It starts the api and beat again, now on RabbitMQ.
+3. Wait 15 more minutes. An agent run leaves the queue as soon as it starts, so a run still in progress doesn't show in these counts, and 15 minutes is its time limit (`CELERY_AGENT_TASK_TIME_LIMIT`, 900 seconds by default). If you upgrade sooner, a run the upgrade stops is marked stale within a few minutes and can be started again.
+
+4. Run `helm upgrade` as usual. It starts the api and beat again, now on RabbitMQ.
 
 Already upgraded without draining? The tasks stay in Redis until something reads them. Point the worker back at Redis until the counts above reach `0`, then remove the override. Tasks queued in the meantime wait in RabbitMQ and run once it's removed.
 
