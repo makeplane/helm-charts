@@ -1290,11 +1290,11 @@ Plane AI's worker keeps reading Redis until the upgrade replaces it, so stop new
 
 4. Run `helm upgrade` as usual. It starts the api and beat again, now on RabbitMQ.
 
-Already upgraded without draining? The tasks stay in Redis until something reads them. Point the worker back at Redis until the counts above reach `0`, then remove the override. Tasks queued in the meantime wait in RabbitMQ and run once it's removed.
+Already upgraded without draining? The tasks stay in Redis until something reads them. Point the worker back at Redis until the counts above reach `0`, wait 15 more minutes for any agent run in progress (as in step 3), then remove the override. Removing it restarts the worker. Tasks queued in the meantime wait in RabbitMQ and run once it's removed.
 
 ```bash
 kubectl -n plane-ns set env deployment/plane-app-pi-worker-wl CELERY_BROKER_URL='<the Redis URL Plane AI used before>'
-# once all three counts are 0:
+# once all three counts are 0 and 15 more minutes have passed:
 kubectl -n plane-ns set env deployment/plane-app-pi-worker-wl CELERY_BROKER_URL-
 ```
 
