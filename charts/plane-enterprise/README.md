@@ -1271,6 +1271,49 @@ Operational notes:
 | services.pi.ai_providers.embedding_model.aws_region |                  us-east-1                     |          | AWS region for the embedding model (`BR_AWS_REGION`).                                                                                                                                                                      |
 | services.pi.ai_providers.embedding_model.aws_session_token |                           ""                         |          | AWS session token when using temporary credentials (`BR_AWS_SESSION_TOKEN`).                                                                                                                                               |
 
+#### Celery broker: RabbitMQ (chart 3.13.13 and later)
+
+Plane AI's api, worker, beat and migrator use RabbitMQ as their Celery broker, the same RabbitMQ as the rest of Plane, whatever the Redis setup (bundled, `env.remote_redis_url` or `external_secrets.redis`). The chart sends Plane AI no Redis settings. RabbitMQ is required when `services.pi.enabled` is `true`: `services.rabbitmq.local_setup` (the default), `services.rabbitmq.external_rabbitmq_url`, or `external_secrets.rabbitmq`, whose `RABBITMQ_*` parts Plane AI gets like the api does. Without one, the chart renders an empty `AMQP_URL` and `helm install` and `helm upgrade` print a warning.
+
+Upgrading from 3.13.12 or earlier: those charts gave Plane AI Redis as its broker, unless `external_secrets.redis` was set together with the bundled RabbitMQ or `services.rabbitmq.external_rabbitmq_url` (then it already used RabbitMQ, and nothing below applies). When it was Redis:
+
+- Tasks still queued in Redis when Plane AI switches over aren't moved to RabbitMQ and don't run. These are background jobs queued in the minutes before the upgrade, such as vectorization, search-index updates and agent runs. Periodic jobs are queued again on their next run. To keep them, drain the queues first, as below.
+- With `external_secrets.pi_api_env_existingSecret`, the broker comes from your Secret: leave `CELERY_BROKER_URL` out of it or empty, and set `AMQP_URL` to your RabbitMQ. A Redis URL in `CELERY_BROKER_URL` keeps Plane AI on Redis.
+
+##### Draining Plane AI's Redis queues before the upgrade
+
+Plane AI's worker keeps reading Redis until the upgrade replaces it, so stop new tasks and let it finish the queued ones first. The examples use release `plane-app` in namespace `plane-ns`.
+
+1. Stop the Plane AI api and beat, which queue the tasks, and wait until their pods are gone: a pod that is still shutting down can queue one more. Plane AI is unavailable in the app from here until the upgrade finishes.
+
+   ```bash
+   kubectl -n plane-ns scale deployment plane-app-pi-api-wl plane-app-pi-beat-wl --replicas=0
+   kubectl -n plane-ns wait --for=delete pod -l 'app.name in (plane-ns-plane-app-pi-api,plane-ns-plane-app-pi-beat)' --timeout=5m
+   ```
+
+2. Wait until the worker has emptied the queues. Check the Redis database that Plane AI used: the bundled Redis, or the one in `env.remote_redis_url` or your `CELERY_BROKER_URL`. All three counts must be `0`, which usually takes a few minutes. `unacked` counts the tasks of every Celery app on that database. Plane runs no other there, so a count that stays above `0` means another app of yours shares it; check that app's tasks are not Plane AI's.
+
+   ```bash
+   # Bundled Redis. For a remote one, run redis-cli -u '<its URL>' LLEN plane_pi_queue, and so on.
+   kubectl -n plane-ns exec plane-app-redis-wl-0 -- redis-cli LLEN plane_pi_queue
+   kubectl -n plane-ns exec plane-app-redis-wl-0 -- redis-cli LLEN plane_pi_agent_queue
+   kubectl -n plane-ns exec plane-app-redis-wl-0 -- redis-cli HLEN unacked
+   ```
+
+3. Wait 15 more minutes. An agent run leaves the queue as soon as it starts, so a run still in progress doesn't show in these counts, and 15 minutes is its time limit (`CELERY_AGENT_TASK_TIME_LIMIT`, 900 seconds by default). If you upgrade sooner, a run the upgrade stops is marked stale within a few minutes and can be started again.
+
+4. Run `helm upgrade` as usual. It starts the api and beat again, now on RabbitMQ.
+
+Already upgraded without draining? The tasks stay in Redis until something reads them. Point the worker back at Redis until the counts above reach `0`, wait 15 more minutes for any agent run in progress (as in step 3), then remove the override. Removing it restarts the worker. Tasks queued in the meantime wait in RabbitMQ and run once it's removed.
+
+```bash
+kubectl -n plane-ns set env deployment/plane-app-pi-worker-wl CELERY_BROKER_URL='<the Redis URL Plane AI used before>'
+# once all three counts are 0 and 15 more minutes have passed:
+kubectl -n plane-ns set env deployment/plane-app-pi-worker-wl CELERY_BROKER_URL-
+```
+
+A later `helm upgrade` doesn't remove a variable set this way, so remove it yourself.
+
 ### Plane AI (PI) Worker Deployment
 
 | Setting                             | Default | Required | Description                                                                                                                                                                                                     |
@@ -1810,7 +1853,7 @@ Whenever one of these is set, the chart stops emitting the corresponding compose
 
 **Every service reads discrete parts from planeVersion v3.2.0 onward** — the Django family (api, external-api, worker, importer worker, beat-worker, webhook and automation consumers, outbox poller, migrator) plus silo, live and Plane AI. Below v3.2.0 only the Django family does; `helm upgrade` warns when your `planeVersion` predates the support you have configured.
 
-Each workload receives only the credentials it uses. Live gets Redis and nothing else; silo gets Postgres, RabbitMQ and Redis but not OpenSearch; Plane AI gets its own `PLANE_PI_POSTGRES_*` and `FOLLOWER_POSTGRES_*` names plus Redis and OpenSearch, and deliberately no `RabbitMQ` — Plane AI prefers an AMQP broker over a Redis one, so sending it RabbitMQ parts would quietly move its queue off Redis.
+Each workload receives only the credentials it uses. Live gets Redis and nothing else; silo gets Postgres, RabbitMQ and Redis but not OpenSearch; Plane AI gets its own `PLANE_PI_POSTGRES_*` and `FOLLOWER_POSTGRES_*` names plus RabbitMQ (its Celery broker) and OpenSearch, and no Redis.
 
 Plane AI's two databases both come from the same `external_secrets.database` Secret, which is the shape this chart provisions (one managed instance, two databases). If yours have genuinely separate credentials, set `env.pi_envs.follower_postgres_uri` — it still takes precedence — or use `pi_api_env_existingSecret`.
 
@@ -1843,7 +1886,7 @@ Before you switch:
 
 - The images must support Sentinel; older images ignore `REDIS_SENTINELS` and, with `REDIS_URL` empty, have no Redis. `helm install` prints the requirement.
 - `notify-keyspace-events` with `E` and `x` in the config file of **every** data node is needed in two cases: while upgrading from a Plane version without silo's durable schedule (pods of the old version still run their work from expiry events), and if your Redis refuses `EVAL` (silo then falls back to expiry events). Plane sets it at runtime only on the node it is connected to, so after a failover silo can miss delayed work without it. Otherwise silo's schedule doesn't need it.
-- Plane AI (pi) isn't part of Sentinel mode and gets no Sentinel settings. In this mode the chart renders its `CELERY_BROKER_URL` empty, so pi's Celery broker is `AMQP_URL`: the bundled RabbitMQ or `services.rabbitmq.external_rabbitmq_url`. With `external_secrets.rabbitmq`, `AMQP_URL` is empty and pi doesn't get the `RABBITMQ_*` parts, so it falls back to the `REDIS_*` parts that `external_secrets.redis` gives it (`env.redis_host` or the Secret's `hostKey`, a single node that doesn't follow a failover), or to localhost when there are none. In that case set `AMQP_URL` through `external_secrets.pi_api_env_existingSecret`.
+- Plane AI (pi) isn't part of Sentinel mode and gets no Redis settings: its Celery broker is RabbitMQ (the bundled one, `services.rabbitmq.external_rabbitmq_url` or `external_secrets.rabbitmq`), as for the rest of Plane.
 - For TLS with verification against a private CA, set `env.redis_ssl_verify: true` and list the CA in `customCA`. The certificates on the data nodes and sentinels must match the addresses clients connect to: the hosts in `env.redis_sentinels`, and the address the sentinels report for the primary. Sentinels usually report an IP, so use IP SANs, or `sentinel announce-hostnames yes` with hostname certificates. This works on non-root installs too (see [Custom CA Certificates](#custom-ca-certificates)). A CA that can't be installed, such as a file that isn't a PEM certificate, logs a warning and the service still starts, so it shows up as TLS errors on Redis.
 
 ### 3. Shared signing keys in one Secret
@@ -2126,7 +2169,7 @@ To configure the external secrets for your application, you need to define speci
 |                          | `ARGUS_INTERNAL_SECRET` | Optional                                                        | Reserved for service-to-service routes (unused in v1) | `LgMZ9h1vNO4XMOCawFvy1Ux9OmItCQ0i`                                                                                                                                                                                                |
 | pi_api_env_existingSecret   | `PLANE_PI_DATABASE_URL` | Yes (if `services.pi.enabled=true`)                             | PostgreSQL connection URL for Plane AI (PI) database   | **k8s service example**: `postgresql://plane:plane@plane-pgdb.plane-ns.svc.cluster.local/plane_pi` <br> <br>**external**: `postgresql://username:password@your-db-host:5432/plane_pi`                  |
 |                          | `AMQP_URL`             | Yes (if `services.pi.enabled=true`)                             | RabbitMQ connection URL                     | **k8s service example**: `amqp://plane:plane@plane-rabbitmq.plane-ns.svc.cluster.local:5672/` <br> <br> **external**: `amqp://username:password@your-rabbitmq-host:5672/`                              |
-|                          | `CELERY_BROKER_URL`    | Yes (if `services.pi.enabled=true`)                             | Redis URL used as the Celery broker for Plane AI (PI) | `redis://plane-redis.plane-ns.svc.cluster.local:6379/`                                                                                                                                               |
+|                          | `CELERY_BROKER_URL`    | No                                                              | Leave it out or empty: Plane AI (PI) reads it ahead of `AMQP_URL`, and its Celery broker is the RabbitMQ in `AMQP_URL`. A Redis URL here keeps Plane AI on Redis | (empty)                                                                                                                                               |
 |                          | `AES_SECRET_KEY`       | Yes (if `services.pi.enabled=true`)                             | AES secret key for Plane AI (PI)                       | `dsOdt7YrvxsTIFJ37pOaEVvLxN8KGBCr` (or your own value)                                                                                                                                               |
 |                          | `PI_INTERNAL_SECRET`   | Yes (if `services.pi.enabled=true`)                             | Internal secret used by Plane AI (PI) for OAuth and internal APIs     | `tyfvfqvBJAgpm9bzvf3r4urJer0Ehfdubk` (or your own value)                                                                                             |
 |                          | `LIVE_SERVER_SECRET_KEY` | Yes (if `services.pi.enabled=true`)                           | Live server secret key. **Must match** the value used for the live service (`live_env_existingSecret` / `app_env_existingSecret`) | `htbqvBJAgpm9bzvf3r4urJer0ENReatceh` (or your own value)                                                                                             |
