@@ -1440,7 +1440,8 @@ reach it. RabbitMQ >= 4.1 rejects any connection negotiating a frame_max below
 its silo/live consumers the moment the broker moves -- while every pod still
 reports Ready. Measured on 4.2.9 and 4.3.5.
 
-Only fires when this chart manages the broker, the pinned tag is 4.x, and
+Only fires when this chart manages the broker, the pinned tag is 4.1 or newer
+(a bare major tag like "4" counts: it tracks the newest 4.x), and
 planeVersion is an exact release. Branch, preview and prerelease tags are
 allowed through: they are unresolvable here and blocking them would be wrong
 more often than right. Set the floor to "" to bypass.
@@ -1453,8 +1454,18 @@ more often than right. Set the floor to "" to bypass.
     {{- fail (printf "\n\nrabbitmq.minPlaneVersion must be a version like \"3.2.0\", or \"\" to disable\nthe check. Got %q, which cannot be compared and would break every render.\n" $floor) -}}
   {{- end -}}
   {{- $tag := splitList ":" ($rmq.image | default "") | last -}}
-  {{- $major := regexFind "^[0-9]+" $tag -}}
-  {{- if and $major (ge (atoi $major) 4) -}}
+  {{- $ver := regexFind "^[0-9]+(\\.[0-9]+)*" $tag -}}
+  {{- $enforcesFrameMax := false -}}
+  {{- if $ver -}}
+    {{- $parts := splitList "." $ver -}}
+    {{- if eq (len $parts) 1 -}}
+      {{- $enforcesFrameMax = ge (atoi $ver) 4 -}}
+    {{- else -}}
+      {{- $p := concat $parts (list "0" "0") -}}
+      {{- $enforcesFrameMax = semverCompare ">= 4.1.0" (printf "%s.%s.%s" (index $p 0) (index $p 1) (index $p 2)) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if $enforcesFrameMax -}}
     {{- $pv := trimPrefix "v" (.planeVersion | default "") -}}
     {{- if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+$" $pv -}}
       {{- if not (semverCompare (printf ">= %s" $floor) $pv) -}}
