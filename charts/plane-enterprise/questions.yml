@@ -1041,7 +1041,7 @@ questions:
   - variable: services.mcp_server.image
     label: "Docker Image"
     type: string
-    default: "makeplane/plane-mcp-server:v0.3.6"
+    default: "makeplane/plane-mcp-server:v0.3.7"
   - variable: services.mcp_server.replicas
     label: "Default Replica Count"
     type: int
