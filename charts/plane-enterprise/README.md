@@ -475,6 +475,74 @@ ingress:
     entryPoints: ['websecure']
 ```
 
+## Upgrading RabbitMQ from 3.13 to 4.2
+
+This chart now ships `rabbitmq:4.2.9-management-alpine`. RabbitMQ 3.x is end-of-life and no longer receives security updates.
+
+> [!IMPORTANT]
+> **Upgrade the application before, or together with, this chart — not after.** RabbitMQ 4.2 refuses any AMQP connection that negotiates
+> a `frame_max` below 8192, and the `amqplib` client used by `silo`, `live` and `flux` defaulted to 4096 until 0.10.6. On a Plane build
+> older than the one carrying that bump, moving the broker to 4.2.9 silently kills those consumers: the broker logs
+> `failed to negotiate connection parameters: negotiated frame_max = 4096 is lower than the minimum allowed value (8192)`, integrations
+> and exports stop, and **every pod still reports `Ready`**. Celery and the pika-based consumers are unaffected, which makes the failure
+> easy to miss. Verified end to end — `plane-exports`, `silo-api` and `silo-integrations` all dropped to 0 consumers.
+>
+> If you must stage them, pin `services.rabbitmq.image` to `rabbitmq:3.13.6-management-alpine` when taking this chart, upgrade
+> `planeVersion`, then remove the pin.
+>
+> **The chart enforces this.** `services.rabbitmq.minPlaneVersion` is the lowest `planeVersion` known to work with a broker
+> that enforces the `frame_max` floor, and ships as `4.2.0` — the first release whose images carry `amqplib` 0.10.9. Set a
+> lower `planeVersion` while this chart deploys a broker tagged `4.1` or newer and rendering fails with an explanation rather
+> than deploying a broken stack. A `4.0.x` broker is not gated: the `frame_max` minimum arrived in 4.1.0. Branch, preview and
+> prerelease tags are always allowed through — they cannot be compared here. Set the floor to `''` to bypass the check.
+
+**If you are upgrading an existing install with `services.rabbitmq.local_setup: true`, do this first.** The chart upgrade restarts the broker StatefulSet against the same volume, and RabbitMQ requires all stable feature flags to be enabled *before* a major upgrade — otherwise the 4.2 node refuses to start and your queues are unreachable until you roll back.
+
+```bash
+# 0. Snapshot the RabbitMQ volume. This upgrade cannot be reversed and
+#    `helm rollback` will not undo it -- see the notes below.
+
+# 1. While still on 3.13, enable every stable feature flag.
+kubectl -n <namespace> exec <release>-rabbitmq-wl-0 -- rabbitmqctl enable_feature_flag all
+
+# 2. Confirm nothing stable is left disabled. On 3.13 `khepri_db` is an
+#    EXPERIMENTAL flag, so step 1 does not touch it -- and it must stay
+#    disabled here: a 3.13 node with Khepri enabled cannot be upgraded to
+#    4.x at all and needs a blue-green migration instead.
+kubectl -n <namespace> exec <release>-rabbitmq-wl-0 -- rabbitmqctl list_feature_flags
+
+# 3. Now run the chart upgrade, then confirm the broker came back.
+kubectl -n <namespace> exec <release>-rabbitmq-wl-0 -- rabbitmqctl status | grep 'RabbitMQ version'
+```
+
+Notes:
+
+- **Step 1 will normally report nothing to do.** A node whose data directory was created by 3.13 enables every stable flag at birth (measured on a fresh 3.13.7: all stable flags enabled, only experimental `khepri_db` disabled), which is the case for any install this chart created. Disabled stable flags come from a volume carried across older series. Run it to confirm, not to change anything. On 3.13 the command cannot turn Khepri on, because `khepri_db` is *experimental* there — that is **not** true on 4.2, where the same flag is stable (see below).
+- **Do not jump straight to 4.3.** RabbitMQ does not support a direct 3.13 → 4.3 upgrade ([version upgradability](https://www.rabbitmq.com/docs/upgrade#rabbitmq-version-upgradability)); 4.2 is the supported hop, and a later chart release will move to 4.3. Two further things break on 4.3 but not on 4.2: Celery's control/event queues (fixed in the application by `CELERY_CONTROL_QUEUE_EXCLUSIVE` / `CELERY_EVENT_QUEUE_EXCLUSIVE`), and `x-consumer-timeout` on classic queues.
+- **This upgrade is one-way. Snapshot the volume first.** Once a 4.2 node has started on a data directory, 3.13 cannot start on it again — and this is **not** conditional on enabling `khepri_db`. Measured: after a 3.13.7 → 4.2.9 upgrade the node still reported `khepri_db` *disabled* and was still using Mnesia, with no Khepri directories on disk, and 3.13.7 still refused to come back up. The failure mode is the awkward one — the container does **not** exit, it sits in `Waiting for Khepri projections` indefinitely, so there is no CrashLoopBackOff to alert on, only a pod that never becomes Ready. A `helm rollback` will not save you, because the data directory is what changed. Your only way back is a **pre-upgrade volume snapshot**, or a blue-green migration onto a fresh volume.
+- **The broker's readiness probe checks that it is actually serving.** It runs `rabbitmq-diagnostics check_running` (the app is booted, not merely listening) followed by `check_port_connectivity`, every 15s with a `failureThreshold` of 3 — so a broker that boots but never finishes leaves the pod NotReady within ~45s and is taken out of the Service. Note that `rabbitmq-diagnostics ping` is **not** sufficient here: it passes against a node stuck mid-boot, because the runtime is alive even though the broker is not.
+- **No queue changes are required for the broker this chart deploys.** Existing queues keep their arguments and are re-declared as-is by the application; durable messages survive the restart. Verified end to end on a 3.13.6 → 4.2.9 in-place upgrade with pre-existing queues. This holds because the chart runs a **single-node** broker, where classic queue mirroring — removed in 4.0 — cannot be in effect. Plane sets no `ha-mode` policy itself.
+- **Using an external broker?** If `services.rabbitmq.local_setup: false` and you point `external_rabbitmq_url` at a managed or clustered broker (Amazon MQ, CloudAMQP, your own cluster), this chart does not manage its version — upgrade it on the provider side, following the same feature-flag prerequisite. Check for mirrored classic queues first, because 4.0 removed mirroring and any still-mirrored queue silently loses its replicas:
+
+  ```bash
+  rabbitmq-queues check_if_cluster_has_classic_queue_mirroring_policy
+  ```
+
+  If that reports a policy, migrate those queues to quorum queues (or do a blue-green migration) before upgrading.
+
+### Reaching 4.3 later: the 4.2 feature flags
+
+A node upgraded in place to 4.2 leaves the flags 4.2 introduced **disabled** — measured on a 3.13.7 → 4.2.9 upgrade: `khepri_db`, `rabbitmq_4.0.0`, `rabbitmq_4.1.0`, `rabbitmq_4.2.0` and `rabbit_exchange_type_local_random` were all disabled afterwards, and the node kept using Mnesia. RabbitMQ 4.3 requires them, so they have to be enabled before that hop.
+
+**Do this as a deliberate step once 4.2 has been running cleanly — not as part of the upgrade.** On 4.2 `khepri_db` is *stable*, so `enable_feature_flag all` enables it, which converts the metadata store from Mnesia to Khepri. That conversion cannot be undone within 4.x either, so take a fresh volume snapshot before running it. (The route back to 3.13 is already gone by this point — see the one-way note above.)
+
+```bash
+kubectl -n <namespace> exec <release>-rabbitmq-wl-0 -- rabbitmqctl enable_feature_flag all
+kubectl -n <namespace> exec <release>-rabbitmq-wl-0 -- rabbitmqctl list_feature_flags
+```
+
+Until you run this the broker is fully supported on 4.2 and Plane works normally; the only thing you cannot do is upgrade to 4.3.
+
 ## Installing Plane
 
 1. Open Terminal or any other command-line app that has access to Kubernetes tools on your local system.
@@ -483,7 +551,7 @@ ingress:
    Copy the format of constants below, paste it on Terminal to start setting environment variables, set values for each variable, and hit ENTER or RETURN.
 
    ```bash
-   PLANE_VERSION=v4.1.3 # or the last released version
+   PLANE_VERSION=v4.2.0 # or the last released version
    DOMAIN_NAME=<subdomain.domain.tld or domain.tld>
    ```
 
@@ -539,7 +607,7 @@ ingress:
 
      Make sure you set the minimum required values as below.
 
-     - `planeVersion: v4.1.3 <or the last released version>`
+     - `planeVersion: v4.2.0 <or the last released version>`
      - `license.licenseDomain: <The domain you have specified to host Plane>`
      - `ingress.enabled: <true | false>`
      - `ingress.controller: <traefik | openshift | nginx — required unless ingressClass is exactly nginx/openshift/traefik*>`
@@ -566,7 +634,7 @@ ingress:
 
 | Setting               |      Default      | Required | Description                                                                                                                                                                          |
 | --------------------- | :---------------: | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| planeVersion          |      v4.1.3       |   Yes    | Specifies the version of Plane to be deployed. Copy this from prime.plane.so.                                                                                                        |
+| planeVersion          |      v4.2.0       |   Yes    | Specifies the version of Plane to be deployed. Copy this from prime.plane.so.                                                                                                        |
 | license.licenseDomain | plane.example.com |   Yes    | The fully-qualified domain name (FQDN) in the format `sudomain.domain.tld` or `domain.tld` that the license is bound to. It is also attached to your `ingress` host to access Plane. |
 | license.licenseServer | https://prime.plane.so | | License server the instance activates and syncs with. Keep the default for online installs. |
 
@@ -818,7 +886,8 @@ the bundled datastores off. Three things to know before you use it:
 | Setting                                 |              Default              | Required | Description                                                                                                                                                                                                                                                                                                                                |
 | --------------------------------------- | :-------------------------------: | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | services.rabbitmq.local_setup           |               true                |          | Plane uses `rabbitmq` as message queuing system. This can be hosted within kubernetes as part of helm chart deployment or can be used as hosted service remotely (e.g. aws mq or similar services). Set this to `true` when you choose to setup stateful deployment of `rabbitmq`. Mark it as `false` when using a remotely hosted service |
-| services.rabbitmq.image                 | rabbitmq:3.13.6-management-alpine |          | Using this key, user must provide the docker image name to setup the stateful deployment of `rabbitmq`. (must be set when `services.rabbitmq.local_setup=true`)                                                                                                                                                                            |
+| services.rabbitmq.image                 | rabbitmq:4.2.9-management-alpine |          | Using this key, user must provide the docker image name to setup the stateful deployment of `rabbitmq`. (must be set when `services.rabbitmq.local_setup=true`)                                                                                                                                                                            |
+| services.rabbitmq.minPlaneVersion     |                4.2.0                 |          | Lowest `planeVersion` whose `amqplib` can reach a broker that enforces the `frame_max` floor. When this chart deploys a broker tagged `4.1` or newer and `planeVersion` is an exact release below this floor, rendering fails instead of deploying a stack whose silo/live consumers cannot connect. `4.0.x` is not gated (the minimum arrived in 4.1.0). Branch, preview and prerelease tags are not compared. Set to `''` to disable the check. |
 | services.rabbitmq.pullPolicy            |           IfNotPresent            |          | Using this key, user can set the pull policy for the stateful deployment of `rabbitmq`. (must be set when `services.rabbitmq.local_setup=true`)                                                                                                                                                                                            |
 | services.rabbitmq.servicePort           |               5672                |          | This key sets the default port number to be used while setting up stateful deployment of `rabbitmq`.                                                                                                                                                                                                                                       |
 | services.rabbitmq.managementPort        |               15672               |          | This key sets the default management port number to be used while setting up stateful deployment of `rabbitmq`.                                                                                                                                                                                                                            |
@@ -1258,6 +1327,49 @@ Operational notes:
 | services.pi.ai_providers.embedding_model.aws_region |                  us-east-1                     |          | AWS region for the embedding model (`BR_AWS_REGION`).                                                                                                                                                                      |
 | services.pi.ai_providers.embedding_model.aws_session_token |                           ""                         |          | AWS session token when using temporary credentials (`BR_AWS_SESSION_TOKEN`).                                                                                                                                               |
 
+#### Celery broker: RabbitMQ (chart 3.13.13 and later)
+
+Plane AI's api, worker, beat and migrator use RabbitMQ as their Celery broker, the same RabbitMQ as the rest of Plane, whatever the Redis setup (bundled, `env.remote_redis_url` or `external_secrets.redis`). The chart sends Plane AI no Redis settings. RabbitMQ is required when `services.pi.enabled` is `true`: `services.rabbitmq.local_setup` (the default), `services.rabbitmq.external_rabbitmq_url`, or `external_secrets.rabbitmq`, whose `RABBITMQ_*` parts Plane AI gets like the api does. Without one, the chart renders an empty `AMQP_URL` and `helm install` and `helm upgrade` print a warning.
+
+Upgrading from 3.13.12 or earlier: those charts gave Plane AI Redis as its broker, unless `external_secrets.redis` was set together with the bundled RabbitMQ or `services.rabbitmq.external_rabbitmq_url` (then it already used RabbitMQ, and nothing below applies). When it was Redis:
+
+- Tasks still queued in Redis when Plane AI switches over aren't moved to RabbitMQ and don't run. These are background jobs queued in the minutes before the upgrade, such as vectorization, search-index updates and agent runs. Periodic jobs are queued again on their next run. To keep them, drain the queues first, as below.
+- With `external_secrets.pi_api_env_existingSecret`, the broker comes from your Secret: leave `CELERY_BROKER_URL` out of it or empty, and set `AMQP_URL` to your RabbitMQ. A Redis URL in `CELERY_BROKER_URL` keeps Plane AI on Redis.
+
+##### Draining Plane AI's Redis queues before the upgrade
+
+Plane AI's worker keeps reading Redis until the upgrade replaces it, so stop new tasks and let it finish the queued ones first. The examples use release `plane-app` in namespace `plane-ns`.
+
+1. Stop the Plane AI api and beat, which queue the tasks, and wait until their pods are gone: a pod that is still shutting down can queue one more. Plane AI is unavailable in the app from here until the upgrade finishes.
+
+   ```bash
+   kubectl -n plane-ns scale deployment plane-app-pi-api-wl plane-app-pi-beat-wl --replicas=0
+   kubectl -n plane-ns wait --for=delete pod -l 'app.name in (plane-ns-plane-app-pi-api,plane-ns-plane-app-pi-beat)' --timeout=5m
+   ```
+
+2. Wait until the worker has emptied the queues. Check the Redis database that Plane AI used: the bundled Redis, or the one in `env.remote_redis_url` or your `CELERY_BROKER_URL`. All three counts must be `0`, which usually takes a few minutes. `unacked` counts the tasks of every Celery app on that database. Plane runs no other there, so a count that stays above `0` means another app of yours shares it; check that app's tasks are not Plane AI's.
+
+   ```bash
+   # Bundled Redis. For a remote one, run redis-cli -u '<its URL>' LLEN plane_pi_queue, and so on.
+   kubectl -n plane-ns exec plane-app-redis-wl-0 -- redis-cli LLEN plane_pi_queue
+   kubectl -n plane-ns exec plane-app-redis-wl-0 -- redis-cli LLEN plane_pi_agent_queue
+   kubectl -n plane-ns exec plane-app-redis-wl-0 -- redis-cli HLEN unacked
+   ```
+
+3. Wait 15 more minutes. An agent run leaves the queue as soon as it starts, so a run still in progress doesn't show in these counts, and 15 minutes is its time limit (`CELERY_AGENT_TASK_TIME_LIMIT`, 900 seconds by default). If you upgrade sooner, a run the upgrade stops is marked stale within a few minutes and can be started again.
+
+4. Run `helm upgrade` as usual. It starts the api and beat again, now on RabbitMQ.
+
+Already upgraded without draining? The tasks stay in Redis until something reads them. Point the worker back at Redis until the counts above reach `0`, wait 15 more minutes for any agent run in progress (as in step 3), then remove the override. Removing it restarts the worker. Tasks queued in the meantime wait in RabbitMQ and run once it's removed.
+
+```bash
+kubectl -n plane-ns set env deployment/plane-app-pi-worker-wl CELERY_BROKER_URL='<the Redis URL Plane AI used before>'
+# once all three counts are 0 and 15 more minutes have passed:
+kubectl -n plane-ns set env deployment/plane-app-pi-worker-wl CELERY_BROKER_URL-
+```
+
+A later `helm upgrade` doesn't remove a variable set this way, so remove it yourself.
+
 ### Plane AI (PI) Worker Deployment
 
 | Setting                             | Default | Required | Description                                                                                                                                                                                                     |
@@ -1595,7 +1707,7 @@ Runs the [Plane MCP server](https://github.com/makeplane/plane-mcp-server) insid
 | services.mcp_server.cpuLimit        |                     500m                     |          | CPU limit for the MCP server deployment.                                                                                                                                                       |
 | services.mcp_server.memoryRequest   |                    150Mi                     |          | Memory request for the MCP server deployment.                                                                                                                                                  |
 | services.mcp_server.cpuRequest      |                     100m                     |          | CPU request for the MCP server deployment.                                                                                                                                                     |
-| services.mcp_server.image           |     makeplane/plane-mcp-server:v0.3.6        |          | Docker image (with tag) for the MCP server. Not tied to `planeVersion`; the MCP server is released on its own cadence.                                                                        |
+| services.mcp_server.image           |     makeplane/plane-mcp-server:v0.3.7        |          | Docker image (with tag) for the MCP server. Not tied to `planeVersion`; the MCP server is released on its own cadence.                                                                        |
 | services.mcp_server.pullPolicy      |                    Always                    |          | Image pull policy for the MCP server deployment.                                                                                                                                                |
 | services.mcp_server.assign_cluster_ip |                   false                    |          | Set it to `true` if you want to assign `ClusterIP` to the service                                                                                                                              |
 | services.mcp_server.path_prefix     |                    /mcp                      |          | URL path prefix (`MCP_PATH_PREFIX`) the MCP server is mounted on. The nginx, Traefik and OpenShift ingress templates route this prefix on the Plane host to the MCP server.                     |
@@ -1796,7 +1908,7 @@ Whenever one of these is set, the chart stops emitting the corresponding compose
 
 **Every service reads discrete parts from planeVersion v3.2.0 onward** — the Django family (api, external-api, worker, importer worker, beat-worker, webhook and automation consumers, outbox poller, migrator) plus silo, live and Plane AI. Below v3.2.0 only the Django family does; `helm upgrade` warns when your `planeVersion` predates the support you have configured.
 
-Each workload receives only the credentials it uses. Live gets Redis and nothing else; silo gets Postgres, RabbitMQ and Redis but not OpenSearch; Plane AI gets its own `PLANE_PI_POSTGRES_*` and `FOLLOWER_POSTGRES_*` names plus Redis and OpenSearch, and deliberately no `RabbitMQ` — Plane AI prefers an AMQP broker over a Redis one, so sending it RabbitMQ parts would quietly move its queue off Redis.
+Each workload receives only the credentials it uses. Live gets Redis and nothing else; silo gets Postgres, RabbitMQ and Redis but not OpenSearch; Plane AI gets its own `PLANE_PI_POSTGRES_*` and `FOLLOWER_POSTGRES_*` names plus RabbitMQ (its Celery broker) and OpenSearch, and no Redis.
 
 Plane AI's two databases both come from the same `external_secrets.database` Secret, which is the shape this chart provisions (one managed instance, two databases). If yours have genuinely separate credentials, set `env.pi_envs.follower_postgres_uri` — it still takes precedence — or use `pi_api_env_existingSecret`.
 
@@ -2076,7 +2188,7 @@ To configure the external secrets for your application, you need to define speci
 |                          | `ARGUS_INTERNAL_SECRET` | Optional                                                        | Reserved for service-to-service routes (unused in v1) | `LgMZ9h1vNO4XMOCawFvy1Ux9OmItCQ0i`                                                                                                                                                                                                |
 | pi_api_env_existingSecret   | `PLANE_PI_DATABASE_URL` | Yes (if `services.pi.enabled=true`)                             | PostgreSQL connection URL for Plane AI (PI) database   | **k8s service example**: `postgresql://plane:plane@plane-pgdb.plane-ns.svc.cluster.local/plane_pi` <br> <br>**external**: `postgresql://username:password@your-db-host:5432/plane_pi`                  |
 |                          | `AMQP_URL`             | Yes (if `services.pi.enabled=true`)                             | RabbitMQ connection URL                     | **k8s service example**: `amqp://plane:plane@plane-rabbitmq.plane-ns.svc.cluster.local:5672/` <br> <br> **external**: `amqp://username:password@your-rabbitmq-host:5672/`                              |
-|                          | `CELERY_BROKER_URL`    | Yes (if `services.pi.enabled=true`)                             | Redis URL used as the Celery broker for Plane AI (PI) | `redis://plane-redis.plane-ns.svc.cluster.local:6379/`                                                                                                                                               |
+|                          | `CELERY_BROKER_URL`    | No                                                              | Leave it out or empty: Plane AI (PI) reads it ahead of `AMQP_URL`, and its Celery broker is the RabbitMQ in `AMQP_URL`. A Redis URL here keeps Plane AI on Redis | (empty)                                                                                                                                               |
 |                          | `AES_SECRET_KEY`       | Yes (if `services.pi.enabled=true`)                             | AES secret key for Plane AI (PI)                       | `dsOdt7YrvxsTIFJ37pOaEVvLxN8KGBCr` (or your own value)                                                                                                                                               |
 |                          | `PI_INTERNAL_SECRET`   | Yes (if `services.pi.enabled=true`)                             | Internal secret used by Plane AI (PI) for OAuth and internal APIs     | `tyfvfqvBJAgpm9bzvf3r4urJer0Ehfdubk` (or your own value)                                                                                             |
 |                          | `LIVE_SERVER_SECRET_KEY` | Yes (if `services.pi.enabled=true`)                           | Live server secret key. **Must match** the value used for the live service (`live_env_existingSecret` / `app_env_existingSecret`) | `htbqvBJAgpm9bzvf3r4urJer0ENReatceh` (or your own value)                                                                                             |

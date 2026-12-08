@@ -1175,7 +1175,7 @@ RabbitMQ credentials from an externally managed Secret.
 
 {{/*
 Redis credentials from an externally managed Secret. Consumed on its own by the
-live server, and by Plane AI, whose Celery broker is Redis in Helm deployments.
+live server. Plane AI doesn't get them: its Celery broker is RabbitMQ.
 */}}
 {{- define "plane.redisCredsEnv" -}}
 {{- $redis := .Values.external_secrets.redis -}}
@@ -1236,9 +1236,10 @@ the same external_secrets.database Secret — one managed instance hosting two
 databases is the shape the chart provisions. A deployment with genuinely separate
 credentials per database should use pi_api_env_existingSecret instead.
 
-Redis is included because Plane AI's Celery broker is Redis in Helm deployments.
-RabbitMQ deliberately is NOT: pi resolves an AMQP broker ahead of a Redis one, so
-emitting RABBITMQ_* here would silently move its queue off Redis.
+RabbitMQ is included because it is Plane AI's Celery broker: with
+external_secrets.rabbitmq, pi builds its broker URL from these RABBITMQ_* parts, as
+the api and silo do. Redis deliberately is NOT: pi doesn't use Redis, and
+REDIS_* parts here would be a broker pi falls back to when it finds no RabbitMQ.
 
 Caller must indent to the correct depth (env list items).
 */}}
@@ -1270,7 +1271,7 @@ Caller must indent to the correct depth (env list items).
 {{- include "plane.secretKeyEnv" (dict "name" "FOLLOWER_POSTGRES_PORT" "secret" $db.secretName "key" .) }}
 {{- end }}
 {{- end }}
-{{- include "plane.redisCredsEnv" . }}
+{{- include "plane.rabbitmqCredsEnv" . }}
 {{- include "plane.opensearchCredsEnv" . }}
 {{- include "plane.storageCredsEnv" . }}
 {{- end -}}
@@ -1443,4 +1444,63 @@ unless OPENSEARCH_ENABLED is exactly "1" (the only value the api treats as on).
     {{- end -}}
   {{- end -}}
   {{- if $on -}}true{{- end -}}
+{{- end -}}
+
+{{/*
+Refuse to deploy a 4.x broker under an application build whose amqplib cannot
+reach it. RabbitMQ >= 4.1 rejects any connection negotiating a frame_max below
+8192 and amqplib defaulted to 4096 until 0.10.6, so an older Plane build loses
+its silo/live consumers the moment the broker moves -- while every pod still
+reports Ready. Measured on 4.2.9 and 4.3.5.
+
+Only fires when this chart manages the broker, the pinned tag is 4.1 or newer
+(a bare major tag like "4" counts: it tracks the newest 4.x), and
+planeVersion is an exact release. Branch, preview and prerelease tags are
+allowed through: they are unresolvable here and blocking them would be wrong
+more often than right. Set the floor to "" to bypass.
+*/}}
+{{- define "plane.validateBrokerClientCompat" -}}
+{{- $rmq := .rabbitmq -}}
+{{- $floor := $rmq.minPlaneVersion | default "" -}}
+{{- if $floor -}}
+  {{- if not (regexMatch "^v?[0-9]+(\\.[0-9]+){0,2}$" $floor) -}}
+    {{- fail (printf "\n\nrabbitmq.minPlaneVersion must be a version like \"3.2.0\", or \"\" to disable\nthe check. Got %q, which cannot be compared and would break every render.\n" $floor) -}}
+  {{- end -}}
+  {{- $tag := splitList ":" ($rmq.image | default "") | last -}}
+  {{- $ver := regexFind "^[0-9]+(\\.[0-9]+)*" $tag -}}
+  {{- $enforcesFrameMax := false -}}
+  {{- if $ver -}}
+    {{- $parts := splitList "." $ver -}}
+    {{- if eq (len $parts) 1 -}}
+      {{- $enforcesFrameMax = ge (atoi $ver) 4 -}}
+    {{- else -}}
+      {{- $p := concat $parts (list "0" "0") -}}
+      {{- $enforcesFrameMax = semverCompare ">= 4.1.0" (printf "%s.%s.%s" (index $p 0) (index $p 1) (index $p 2)) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if $enforcesFrameMax -}}
+    {{- $pv := trimPrefix "v" (.planeVersion | default "") -}}
+    {{- if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+$" $pv -}}
+      {{- if not (semverCompare (printf ">= %s" $floor) $pv) -}}
+        {{- $msg := list
+            (printf "RabbitMQ %s requires Plane >= %s, but planeVersion is %s." $tag $floor $pv)
+            ""
+            "RabbitMQ 4.1+ rejects connections negotiating frame_max below 8192, and the"
+            "amqplib client in that Plane build still negotiates 4096. Moving the broker"
+            "without moving the application drops the plane-exports, silo-api and"
+            "silo-integrations consumers to zero -- integrations, imports and exports"
+            "stop, while every pod continues to report Ready."
+            ""
+            "Pick one:"
+            (printf "  1. Set planeVersion to %s or newer (upgrade both together)." $floor)
+            "  2. Keep the broker on 3.13 for now: pin the rabbitmq image to"
+            "     rabbitmq:3.13.6-management-alpine, upgrade planeVersion later,"
+            "     then remove the pin."
+            "  3. Bypass this check: set rabbitmq.minPlaneVersion to an empty string."
+            | join "\n" -}}
+        {{- fail (printf "\n\n%s\n" $msg) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
 {{- end -}}
