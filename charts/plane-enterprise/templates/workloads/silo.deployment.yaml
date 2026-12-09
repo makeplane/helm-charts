@@ -58,10 +58,11 @@ spec:
         {{- include "plane.containerSecurityContext" . }}
         command:
           - /bin/sh
-        {{- /* Probes the broker's port, not just DNS: a ClusterIP name resolves before the pod is up. */}}
+        {{- /* Probes the broker's port, not just DNS: a ClusterIP name resolves before the pod is up.
+               No wait with silo_env_existingSecret: its AMQP_URL may name another broker. */}}
         args:
           - '-c'
-          {{- if and .Values.services.rabbitmq.local_setup (not (and .Values.external_secrets.rabbitmq.secretName .Values.external_secrets.rabbitmq.hostKey)) }}
+          {{- if and .Values.services.rabbitmq.local_setup (not (and .Values.external_secrets.rabbitmq.secretName .Values.external_secrets.rabbitmq.hostKey)) (empty .Values.external_secrets.silo_env_existingSecret) }}
           {{- $mqHost := include "plane.rabbitmqHost" . }}
           {{- $mqPort := include "plane.bundledRabbitmqPort" . }}
           - >-
