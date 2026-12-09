@@ -9,7 +9,7 @@ questions:
   - variable: services.api.tag
     label: "Image Tag"
     type: string
-    default: "v0.3.6"
+    default: "v0.3.7"
 
 - variable: services.api.replicas
   label: "MCP Server Replicas"

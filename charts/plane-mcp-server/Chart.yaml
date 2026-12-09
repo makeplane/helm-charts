@@ -5,8 +5,8 @@ description: plane-mcp-server Setup
 
 type: application
 
-version: 1.1.1
-appVersion: "v0.3.6"
+version: 1.1.2
+appVersion: "v0.3.7"
 
 home: https://plane.so
 icon: https://plane.so/favicon/favicon-32x32.png
