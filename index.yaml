@@ -769,6 +769,21 @@ entries:
   plane-enterprise:
   - apiVersion: v2
     appVersion: 4.1.4
+    created: "2026-12-09T08:08:54.628424051Z"
+    description: Meet Plane. An Enterprise software development tool to manage issues,
+      sprints, and product roadmaps with peace of mind.
+    digest: 6104d5ac44c6a02355f709c53890e91db9d46f66362400baf8d082fc52533fdd
+    home: https://plane.so/
+    icon: https://plane.so/favicon/favicon-32x32.png
+    name: plane-enterprise
+    sources:
+    - https://github.com/makeplane/plane-ee
+    type: application
+    urls:
+    - https://github.com/makeplane/helm-charts/releases/download/plane-enterprise-3.13.16/plane-enterprise-3.13.16.tgz
+    version: 3.13.16
+  - apiVersion: v2
+    appVersion: 4.1.4
     created: "2026-12-08T14:07:48.853929011Z"
     description: Meet Plane. An Enterprise software development tool to manage issues,
       sprints, and product roadmaps with peace of mind.
@@ -2874,4 +2889,4 @@ entries:
     urls:
     - https://github.com/makeplane/helm-charts/releases/download/plane-mcp-server-1.0.0/plane-mcp-server-1.0.0.tgz
     version: 1.0.0
-generated: "2026-12-08T14:07:49.158832236Z"
+generated: "2026-12-09T08:08:54.628778511Z"
