@@ -26,7 +26,7 @@ spec:
     spec:
       {{- include "plane.podScheduling" (dict "svc" .Values.services.pi "root" $) }}
       {{- include "plane.podSecurityContext" . }}
-      {{- with (include "plane.s3CAVolumes" .) }}
+      {{- with (include "plane.s3CAPodSpec" (dict "root" $ "image" (include "plane.image" (dict "image" .Values.services.pi.image "default" "makeplane/plane-pi-commercial" "root" $)) "pullPolicy" "Always")) }}
 {{ . | indent 6 }}
       {{- end }}
       containers:
@@ -42,9 +42,6 @@ spec:
           - -c
           - |
             set -e
-            {{- with (include "plane.s3CAInitScript" .) }}
-{{ . | indent 12 }}
-            {{- end }}
 
             exec ./bin/entrypoint-migrator.sh
         envFrom:
