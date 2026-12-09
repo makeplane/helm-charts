@@ -43,11 +43,17 @@ spec:
       {{- include "plane.podScheduling" (dict "svc" .Values.services.iframely "root" $) }}
       {{- include "plane.podSpread" (dict "svc" .Values.services.iframely "app" "iframely" "root" .) }}
       {{- include "plane.podSecurityContext" . }}
+      {{- with (include "plane.s3CAPodSpec" (dict "root" $ "image" (.Values.services.iframely.image | default "makeplane/iframely:v2.5.8") "pullPolicy" "Always")) }}
+{{ . | indent 6 }}
+      {{- end }}
       containers:
       - name: {{ .Release.Name }}-iframely
         {{- include "plane.containerSecurityContext" . }}
         imagePullPolicy: Always
         image: {{ .Values.services.iframely.image | default "makeplane/iframely:v2.5.8" }}
+        {{- with (include "plane.s3CAVolumeMounts" .) }}
+{{ . | indent 8 }}
+        {{- end }}
         stdin: true
         tty: true
         resources:
@@ -61,9 +67,14 @@ spec:
           - node
         args:
           - server.js
-        {{- if .Values.extraEnv }}
+        {{- if or .Values.extraEnv (include "plane.s3CAEnabled" .) }}
         env:
+          {{- with (include "plane.s3CAEnvVars" .) }}
+{{ . | indent 10 }}
+          {{- end }}
+          {{- if .Values.extraEnv }}
           {{- toYaml .Values.extraEnv | nindent 10 }}
+          {{- end }}
         {{- end }}
       serviceAccount: {{ include "plane.serviceAccountName" . }}
       serviceAccountName: {{ include "plane.serviceAccountName" . }}
