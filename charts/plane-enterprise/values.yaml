@@ -1103,6 +1103,14 @@ external_secrets:
     passwordKey: password
     hostKey: ''
     portKey: ''
+    # Optional ACL username for the data nodes (REDIS_USERNAME). Takes precedence
+    # over env.redis_username.
+    usernameKey: ''
+    # Sentinel mode only (env.redis_sentinels): auth to the sentinels themselves,
+    # when they need it. Each takes precedence over env.redis_sentinel_username /
+    # redis_sentinel_password.
+    sentinelUsernameKey: ''
+    sentinelPasswordKey: ''
 
   storage:
     # Object-storage credentials.
@@ -1273,7 +1281,33 @@ env:
   # Secret). Ignored when services.redis.local_setup is true.
   redis_host: ''
   redis_port: '6379'
-  redis_ssl: false
+  redis_ssl: false             # TLS to the data nodes; also used in Sentinel mode
+
+  # Redis Sentinel run by you (bring your own; the chart never deploys Sentinel).
+  # A non-empty redis_sentinels turns Sentinel mode on for api, workers, beat,
+  # consumers, migrator, live, silo and the MCP server: they ask the sentinels for
+  # the current primary and follow it across failovers (Plane AI isn't part of it).
+  # Requires services.redis.local_setup: false (the chart default is true) and
+  # env.remote_redis_url left empty; the render fails otherwise. REDIS_URL is
+  # rendered empty in this mode.
+  # While upgrading from a Plane version without silo's durable schedule, or if
+  # your Redis refuses EVAL, every data node needs notify-keyspace-events with E
+  # and x in its config file; otherwise silo can miss delayed work after a failover.
+  # The passwords below end up in the Helm release Secret and any values file you
+  # commit; prefer external_secrets.redis (passwordKey / sentinelPasswordKey).
+  redis_sentinels: ''          # "h1:26379,h2:26379,h3:26379"; non-empty = Sentinel mode
+  redis_sentinel_master: ''    # required in Sentinel mode
+  redis_sentinel_username: ''
+  redis_sentinel_password: ''  # plain value; ignored when external_secrets.redis.sentinelPasswordKey is used
+  redis_username: ''
+  redis_password: ''           # plain value for Sentinel mode without external_secrets.redis
+  redis_db: '0'
+  redis_sentinel_ssl: ''       # '' = same as redis_ssl
+  # Verify the Redis/Sentinel TLS certificates against the container's system CA
+  # bundle. With a single Redis it covers the api, workers, beat and migrator; the
+  # other services always verify rediss://. For a private CA, list it in customCA:
+  # every Redis consumer installs it.
+  redis_ssl_verify: false
 
   # POSTGRES DB VALUES
   pgdb_username: plane

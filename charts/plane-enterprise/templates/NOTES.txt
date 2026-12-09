@@ -238,6 +238,57 @@ See the "Keeping credentials out of values.yaml" section of the chart README.
 ────────────────────────────────────────────────────────────────────────────────
 {{- end }}
 
+{{- /*
+Redis settings from INFRA-1336: Sentinel mode, and REDIS_SSL_VERIFY / REDIS_USERNAME with a
+single Redis. Set $redisMinVersion to the first Plane release whose images read them once it
+ships; until then the notes name the work instead. An image without Sentinel support finds
+REDIS_URL empty and has no Redis; one without the other two ignores them.
+*/}}
+{{- $redisMinVersion := "" }}
+{{- $redisOld := and $redisMinVersion $parsable (semverCompare (printf "< %s" $redisMinVersion) $version) }}
+{{- $redisNeeds := ternary (printf "planeVersion v%s or later" $redisMinVersion) "a planeVersion that includes INFRA-1336 (Redis Sentinel support)" (ne $redisMinVersion "") }}
+{{- $redisSecret := .Values.external_secrets.redis }}
+{{- $redisVerify := eq (include "plane.truthyFlag" (.Values.env.redis_ssl_verify | default false)) "1" }}
+{{- $redisUser := and $redisSecret.secretName (or $redisSecret.usernameKey .Values.env.redis_username) }}
+{{- /* Same for the MCP server, which has its own releases: set $mcpRedisMinVersion to the first
+       one with Sentinel and Redis username support once it ships. Unset, or an image without a
+       semver tag, gets the note. */}}
+{{- $mcpRedisMinVersion := "" }}
+{{- $mcpImage := .Values.services.mcp_server.image | default "makeplane/plane-mcp-server:v0.3.7" }}
+{{- $mcpVersion := regexFind ":v?[0-9]+\\.[0-9]+\\.[0-9]+$" $mcpImage | trimPrefix ":" | trimPrefix "v" }}
+{{- $mcpRedisNote := and .Values.services.mcp_server.enabled (or (not $mcpRedisMinVersion) (not $mcpVersion) (semverCompare (printf "< %s" $mcpRedisMinVersion) $mcpVersion)) }}
+{{- $mcpRedisNeeds := ternary (printf "makeplane/plane-mcp-server v%s or later" $mcpRedisMinVersion) "a plane-mcp-server release with Sentinel and username support" (ne $mcpRedisMinVersion "") }}
+{{- if include "plane.redisSentinel" . }}
+{{- if $redisOld }}
+
+WARNING: Redis Sentinel mode needs planeVersion v{{ $redisMinVersion }} or later; this release
+runs {{ .Values.planeVersion }}. Older images ignore REDIS_SENTINELS and, with REDIS_URL left
+empty, start without Redis.
+{{- end }}
+
+Redis Sentinel mode: services follow master "{{ .Values.env.redis_sentinel_master }}" via {{ .Values.env.redis_sentinels }}.
+  - Needs {{ $redisNeeds }}.
+{{- if $mcpRedisNote }}
+  - The MCP server needs {{ $mcpRedisNeeds }}.
+    Images without it ignore REDIS_SENTINELS and don't follow failovers: without REDIS_HOST
+    they fail to start (with a Redis password) or keep OAuth tokens in memory.
+    services.mcp_server.image is {{ $mcpImage }}.
+{{- end }}
+  - While upgrading from a Plane version without silo's durable schedule, or if your
+    Redis refuses EVAL, set notify-keyspace-events to include E and x in the config
+    file of EVERY data node. Otherwise silo can miss delayed work after a failover.
+{{- else if or $redisVerify $redisUser }}
+
+{{ if $redisOld }}WARNING{{ else }}Note{{ end }}: {{ if $redisVerify }}env.redis_ssl_verify{{ end }}{{ if and $redisVerify $redisUser }} and {{ end }}{{ if $redisUser }}the Redis ACL username{{ end }} {{ if and $redisVerify $redisUser }}need{{ else }}needs{{ end }} {{ $redisNeeds }}.
+  {{- if $redisOld }} This release runs {{ .Values.planeVersion }}.{{ end }}
+  Older images ignore {{ if and $redisVerify $redisUser }}them{{ else }}it{{ end }}: {{ if $redisVerify }}the api doesn't check Redis certificates{{ end }}{{ if and $redisVerify $redisUser }}, and {{ end }}{{ if $redisUser }}Plane logs in to Redis as the default user{{ end }}.
+{{- if and $redisUser $mcpRedisNote }}
+  The MCP server needs {{ $mcpRedisNeeds }} too.
+  Images without it log in as the default user, fail the startup PING on an ACL-only Redis,
+  and restart. services.mcp_server.image is {{ $mcpImage }}.
+{{- end }}
+{{- end }}
+
 {{- /* Chart 3.13.13 moved Plane AI's Celery broker from Redis to RabbitMQ. Shown on upgrades
        only (a fresh install has nothing queued anywhere), and only where an earlier chart
        gave pi Redis with these values: the bundled Redis or env.remote_redis_url, or

@@ -1116,6 +1116,7 @@ Caller must indent to the correct depth (env list items).
 {{- include "plane.postgresCredsEnv" . }}
 {{- include "plane.rabbitmqCredsEnv" . }}
 {{- include "plane.redisCredsEnv" . }}
+{{- include "plane.redisClientEnv" . }}
 {{- include "plane.opensearchCredsEnv" . }}
 {{- include "plane.storageCredsEnv" . }}
 {{- end -}}
@@ -1277,13 +1278,133 @@ live server. Plane AI doesn't get them: its Celery broker is RabbitMQ.
 - name: REDIS_PORT
   value: {{ .Values.env.redis_port | default "6379" | quote }}
 - name: REDIS_SSL
-  value: {{ .Values.env.redis_ssl | default false | ternary "1" "0" | quote }}
+  value: {{ include "plane.truthyFlag" (.Values.env.redis_ssl | default false) | quote }}
 {{- include "plane.secretKeyEnv" (dict "name" "REDIS_PASSWORD" "secret" $redis.secretName "key" ($redis.passwordKey | default "password")) }}
 {{- with $redis.hostKey }}
 {{- include "plane.secretKeyEnv" (dict "name" "REDIS_HOST" "secret" $redis.secretName "key" .) }}
 {{- end }}
 {{- with $redis.portKey }}
 {{- include "plane.secretKeyEnv" (dict "name" "REDIS_PORT" "secret" $redis.secretName "key" .) }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
+{{/*
+Returns "true" in Redis Sentinel mode, i.e. when env.redis_sentinels is set. The
+sentinels are run by the operator; the chart never deploys one.
+*/}}
+{{- define "plane.redisSentinel" -}}
+{{- if trim (.Values.env.redis_sentinels | default "" | toString) -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
+Normalizes a truthy value to "1" / "0" with the app's rule: 1/true/yes/on, any case.
+Values can be booleans or strings (questions.yml and --set-string pass strings).
+*/}}
+{{- define "plane.truthyFlag" -}}
+{{- has (lower (toString .)) (list "1" "true" "yes" "on") | ternary "1" "0" -}}
+{{- end -}}
+
+{{/*
+Redis settings beyond plane.redisCredsEnv: the Sentinel connection, and the ACL
+usernames for the data nodes and the sentinels, and REDIS_SSL_VERIFY. Renders
+nothing unless Sentinel mode is on, a username is configured or env.redis_ssl_verify
+is on, so other non-Sentinel releases render as before.
+
+Kept out of plane.redisCredsEnv on purpose: Plane AI includes that helper and isn't
+part of Sentinel mode, so its env doesn't change.
+
+Passwords given as plain values are not here: they go into each service's own
+Secret (plane.redisSentinelSecretData), never into a manifest. With
+external_secrets.redis they are secretKeyRef entries, like the rest of the mirror.
+REDIS_SSL is emitted only when plane.redisCredsEnv does not already emit it.
+
+Caller must indent to the correct depth (env list items).
+*/}}
+{{- define "plane.redisClientEnv" -}}
+{{- /* Leaves out any entry extraEnv also sets: every workload appends extraEnv after these,
+       and two entries with one name upset helm upgrade patches and GitOps diffs. The value
+       in extraEnv is the one that applies. */}}
+{{- $entries := include "plane.redisClientEnvEntries" . }}
+{{- if and $entries .Values.extraEnv }}
+{{- $taken := dict }}
+{{- range .Values.extraEnv }}{{- if .name }}{{- $_ := set $taken (toString .name) true }}{{- end }}{{- end }}
+{{- $kept := list }}
+{{- range (fromYamlArray $entries) }}{{- if not (hasKey $taken .name) }}{{- $kept = append $kept . }}{{- end }}{{- end }}
+{{- with $kept }}
+{{ toYaml . }}
+{{- end }}
+{{- else }}
+{{- $entries }}
+{{- end }}
+{{- end -}}
+
+{{- define "plane.redisClientEnvEntries" -}}
+{{- $redis := .Values.external_secrets.redis -}}
+{{- $env := .Values.env -}}
+{{- if include "plane.redisSentinel" . }}
+- name: REDIS_SENTINELS
+  value: {{ trim (toString $env.redis_sentinels) | quote }}
+- name: REDIS_SENTINEL_MASTER
+  value: {{ trim (toString $env.redis_sentinel_master) | quote }}
+- name: REDIS_DB
+  value: {{ $env.redis_db | default "0" | toString | quote }}
+{{- if not $redis.secretName }}
+- name: REDIS_SSL
+  value: {{ include "plane.truthyFlag" ($env.redis_ssl | default false) | quote }}
+{{- end }}
+{{- /* '' leaves it unset so the app falls back to REDIS_SSL; an explicit false must
+       still render, hence the kind check rather than a truthiness test. */}}
+{{- if or (kindIs "bool" $env.redis_sentinel_ssl) (ne (toString ($env.redis_sentinel_ssl | default "")) "") }}
+- name: REDIS_SENTINEL_SSL
+  value: {{ include "plane.truthyFlag" $env.redis_sentinel_ssl | quote }}
+{{- end }}
+- name: REDIS_SSL_VERIFY
+  value: {{ include "plane.truthyFlag" ($env.redis_ssl_verify | default false) | quote }}
+{{- if and $redis.secretName $redis.sentinelUsernameKey }}
+{{- include "plane.secretKeyEnv" (dict "name" "REDIS_SENTINEL_USERNAME" "secret" $redis.secretName "key" $redis.sentinelUsernameKey) }}
+{{- else if $env.redis_sentinel_username }}
+- name: REDIS_SENTINEL_USERNAME
+  value: {{ $env.redis_sentinel_username | quote }}
+{{- end }}
+{{- if and $redis.secretName $redis.sentinelPasswordKey }}
+{{- include "plane.secretKeyEnv" (dict "name" "REDIS_SENTINEL_PASSWORD" "secret" $redis.secretName "key" $redis.sentinelPasswordKey) }}
+{{- end }}
+{{- else if eq (include "plane.truthyFlag" ($env.redis_ssl_verify | default false)) "1" }}
+{{- /* Outside Sentinel mode the api, workers, beat and migrator check certificates only
+       with this set. Rendered only when on, so other releases render as before. */}}
+- name: REDIS_SSL_VERIFY
+  value: "1"
+{{- end }}
+{{- /* The data-node username also applies to the non-Sentinel discrete parts
+       (external_secrets.redis). Without either, REDIS_URL carries it. */}}
+{{- if and $redis.secretName $redis.usernameKey }}
+{{- include "plane.secretKeyEnv" (dict "name" "REDIS_USERNAME" "secret" $redis.secretName "key" $redis.usernameKey) }}
+{{- else if and $env.redis_username (or (include "plane.redisSentinel" .) $redis.secretName) }}
+- name: REDIS_USERNAME
+  value: {{ $env.redis_username | quote }}
+{{- end }}
+{{- end -}}
+
+{{/*
+Sentinel-mode passwords given as plain values, as stringData entries for a
+service's own Secret (app, live, silo, mcp-server). REDIS_PASSWORD only without
+external_secrets.redis, whose passwordKey supplies it; REDIS_SENTINEL_PASSWORD
+unless external_secrets.redis.sentinelPasswordKey supplies it. Operators using a
+*_env_existingSecret put these keys in that Secret instead.
+
+Caller must indent to the correct depth (stringData entries).
+*/}}
+{{- define "plane.redisSentinelSecretData" -}}
+{{- $redis := .Values.external_secrets.redis -}}
+{{- if include "plane.redisSentinel" . }}
+{{- if and (not $redis.secretName) .Values.env.redis_password }}
+REDIS_PASSWORD: {{ .Values.env.redis_password | quote }}
+{{- end }}
+{{- if and (not (and $redis.secretName $redis.sentinelPasswordKey)) .Values.env.redis_sentinel_password }}
+REDIS_SENTINEL_PASSWORD: {{ .Values.env.redis_sentinel_password | quote }}
 {{- end }}
 {{- end }}
 {{- end -}}
@@ -1317,6 +1438,7 @@ Caller must indent to the correct depth (env list items).
 {{- include "plane.postgresCredsEnv" . }}
 {{- include "plane.rabbitmqCredsEnv" . }}
 {{- include "plane.redisCredsEnv" . }}
+{{- include "plane.redisClientEnv" . }}
 {{- include "plane.storageCredsEnv" . }}
 {{- end -}}
 
