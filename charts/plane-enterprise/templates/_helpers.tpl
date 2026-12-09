@@ -314,143 +314,293 @@ customCA single secret > airgapped.s3Secrets > airgapped single secret.
 {{- end -}}
 
 {{/*
-Render the volumes block for custom S3 CA certificates.
-Always uses a projected volume so both single-secret (legacy) and multi-secret configs
-produce the same volume structure.
-Caller must nindent to the correct depth.
+Custom CA trust (customCA, or the legacy airgapped keys).
+
+Every first-party workload that makes outbound TLS calls gets, when a CA secret
+is configured:
+  - the CA secrets, mounted read-only at /s3-custom-ca/<key> (unchanged, and
+    documented, so values that name a file there keep working);
+  - an init container, `plane-ca-bundle`, running the workload's OWN image, that
+    writes two files into a pod-local emptyDir mounted at /plane-ca:
+      /plane-ca/ca-bundle.crt  this image's system trust store + the custom CAs
+      /plane-ca/custom-ca.crt  the custom CAs only, for NODE_EXTRA_CA_CERTS,
+                               which adds to Node's built-in store;
+  - env that points every TLS stack in the image at those files
+    (plane.s3CAEnvVars).
+
+Why an init container and not update-ca-certificates in the main container:
+the trust-store tools write under /etc and /usr, which only root can do, so the
+old in-container install failed under securityContext.enabled (uid 1000) and on
+OpenShift's assigned UIDs, then fell back to the image's own store. Reading the
+image's bundle and writing to an emptyDir works under any UID, root included,
+and on both image families: Alpine/Debian keep the bundle at
+/etc/ssl/certs/ca-certificates.crt, the UBI images (all FIPS images, and the
+standard node-runner) at /etc/pki/tls/certs/ca-bundle.crt. Using the workload's
+own image keeps the bundle identical to what the image ships (including the
+distrusts the images apply at build time), needs no extra image in an airgapped
+registry, and keeps FIPS deployments on -fips images only.
+
+The image's trust store is never modified.
+
+Failure handling matches the old install: a supplied file that is not a
+certificate is skipped with a warning and the service still starts, trusting
+its image's own CAs plus whatever certificates were usable. Only a failure to
+write the emptyDir fails the init container, because the env would otherwise
+point at a missing file and break every TLS call.
 */}}
-{{- define "plane.s3CAVolumes" -}}
+
+{{/*
+Pod volumes for custom CA trust, as list items. Caller places them under a
+`volumes:` key it owns. Call with the root context.
+*/}}
+{{- define "plane.s3CAVolumeItems" -}}
 {{- if include "plane.s3CAEnabled" . -}}
-volumes:
-  - name: s3-custom-ca
-    projected:
-      sources:
-        {{- include "plane.s3CAProjectedSources" . | trim | nindent 6 }}
+{{ include "plane.s3CASecretVolumeItem" . }}
+- name: plane-ca-bundle
+  emptyDir: {}
 {{- end }}
 {{- end -}}
 
 {{/*
-Render the volumeMounts block for custom S3 CA certificates.
-Caller must nindent to the correct depth.
+Just the CA secrets volume, as one list item. Call with the root context.
+*/}}
+{{- define "plane.s3CASecretVolumeItem" -}}
+{{- if include "plane.s3CAEnabled" . -}}
+- name: s3-custom-ca
+  projected:
+    sources:
+      {{- include "plane.s3CAProjectedSources" . | trim | nindent 6 }}
+{{- end }}
+{{- end -}}
+
+{{/*
+The CA-bundle init container, as one list item. Caller places it under an
+`initContainers:` key it owns.
+
+Call with a dict:
+  root            the root context
+  image           the workload's own image (the same string as the main container's)
+  pullPolicy      the main container's pull policy
+  securityContext optional; pass it only when the workload's main container does
+                  not use plane.containerSecurityContext (email pins its own UID).
+                  An empty dict renders no securityContext.
+*/}}
+{{- define "plane.s3CAInitContainerItem" -}}
+{{- $root := .root -}}
+{{- if include "plane.s3CAEnabled" $root -}}
+- name: plane-ca-bundle
+  image: {{ .image }}
+  imagePullPolicy: {{ .pullPolicy | default "Always" }}
+  {{- if hasKey . "securityContext" }}
+  {{- with .securityContext }}
+  securityContext: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- else if $root.Values.securityContext.enabled }}
+  securityContext: {{- toYaml $root.Values.securityContext.containerSecurityContext | nindent 4 }}
+  {{- end }}
+  command:
+    - /bin/sh
+    - -c
+    - |
+      {{- include "plane.s3CABundleScript" $root | nindent 6 }}
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+  volumeMounts:
+    - name: s3-custom-ca
+      mountPath: /s3-custom-ca
+      readOnly: true
+    - name: plane-ca-bundle
+      mountPath: /plane-ca
+{{- end }}
+{{- end -}}
+
+{{/*
+`volumes:` plus `initContainers:` for a workload that has no other volumes or
+init containers. Takes the same dict as plane.s3CAInitContainerItem. Caller
+indents it to the pod spec.
+*/}}
+{{- define "plane.s3CAPodSpec" -}}
+{{- if include "plane.s3CAEnabled" .root -}}
+volumes:
+  {{- include "plane.s3CAVolumeItems" .root | nindent 2 }}
+initContainers:
+  {{- include "plane.s3CAInitContainerItem" . | nindent 2 }}
+{{- end }}
+{{- end -}}
+
+{{/*
+Main-container mounts for custom CA trust, as list items. Call with the root
+context.
+*/}}
+{{- define "plane.s3CAVolumeMountItems" -}}
+{{- if include "plane.s3CAEnabled" . -}}
+{{ include "plane.s3CASecretMountItem" . }}
+- name: plane-ca-bundle
+  mountPath: /plane-ca
+  readOnly: true
+{{- end }}
+{{- end -}}
+
+{{/*
+Just the CA secrets mount, as one list item. Call with the root context.
+*/}}
+{{- define "plane.s3CASecretMountItem" -}}
+{{- if include "plane.s3CAEnabled" . -}}
+- name: s3-custom-ca
+  mountPath: /s3-custom-ca
+  readOnly: true
+{{- end }}
+{{- end -}}
+
+{{/*
+`volumeMounts:` for a main container that has no other mounts. Caller must
+indent to the container's fields.
 */}}
 {{- define "plane.s3CAVolumeMounts" -}}
 {{- if include "plane.s3CAEnabled" . -}}
 volumeMounts:
-  - name: s3-custom-ca
-    mountPath: /s3-custom-ca
-    readOnly: true
+  {{- include "plane.s3CAVolumeMountItems" . | nindent 2 }}
 {{- end }}
 {{- end -}}
 
 {{/*
-Render the shell init script that installs custom CA certificates.
-Output is raw shell; caller embeds it inside the command block.
+The init container's script. POSIX sh only: it runs in Alpine (busybox ash),
+Debian and UBI images alike, as root or as any UID.
 
-The trust store differs by image variant and cannot be known when the chart
-renders: the standard images are Alpine/Debian (update-ca-certificates,
-anchors in /usr/local/share/ca-certificates, bundle at
-/etc/ssl/certs/ca-certificates.crt) and the FIPS images are UBI
-(update-ca-trust, anchors in /etc/pki/ca-trust/source/anchors, bundle at
-/etc/pki/tls/certs/ca-bundle.crt). So the tool is detected at runtime and the
-SSL_* variables are exported here, overriding the pod spec's Alpine/Debian
-defaults from plane.s3CAEnvVars -- an export in this shell survives the exec
-that follows.
-
-Nothing below may fail the container. The caller runs under `set -e`, and a
-trust-store problem must not stop the service from starting; when the install
-does not happen the pod-spec defaults are unset rather than left pointing at a
-bundle this image does not have, because a non-existent SSL_CERT_FILE breaks
-every outbound TLS call instead of just the private-CA ones.
+Each supplied file is parsed before it goes into the bundle, with whichever
+parser the image has (python3, node or openssl): a malformed PEM block makes
+OpenSSL reject the whole bundle file, which would break every TLS call rather
+than only the private-CA ones. The parse also converts DER to PEM, so a DER
+certificate works on every image (update-ca-trust accepted DER on the UBI
+images; update-ca-certificates never did). Images with none of the three (the
+Go email image) get the PEM certificate blocks as-is; Go skips a block it cannot
+parse instead of failing.
 */}}
-{{- define "plane.s3CAInitScript" -}}
-{{- if include "plane.s3CAEnabled" . -}}
-plane_copy_ca_anchors() {
-  # Debian's update-ca-certificates reads only anchors whose name ends in .crt,
-  # and the Secret key supplies that name, so normalise rather than trust it.
-  for _plane_src in /s3-custom-ca/*; do
-    [ -f "$_plane_src" ] || continue
-    _plane_dst=${_plane_src##*/}
-    case "$_plane_dst" in *.crt) ;; *) _plane_dst="$_plane_dst.crt" ;; esac
-    cp "$_plane_src" "$1/$_plane_dst" 2>/dev/null || return 1
-  done
-  return 0
-}
-
-plane_install_custom_ca() {
-  if [ ! -d /s3-custom-ca ] || [ -z "$(ls -A /s3-custom-ca 2>/dev/null)" ]; then
-    echo "plane: no custom CA certificates supplied, skipping"
-    return 1
-  fi
-
-  if command -v update-ca-trust >/dev/null 2>&1; then
-    _plane_anchors=/etc/pki/ca-trust/source/anchors
-    _plane_bundle=/etc/pki/tls/certs/ca-bundle.crt
-    mkdir -p "$_plane_anchors" 2>/dev/null \
-      && plane_copy_ca_anchors "$_plane_anchors" \
-      && update-ca-trust extract >/dev/null 2>&1 \
-      || return 1
-  elif command -v update-ca-certificates >/dev/null 2>&1; then
-    _plane_anchors=/usr/local/share/ca-certificates
-    _plane_bundle=/etc/ssl/certs/ca-certificates.crt
-    mkdir -p "$_plane_anchors" 2>/dev/null \
-      && plane_copy_ca_anchors "$_plane_anchors" \
-      && update-ca-certificates >/dev/null 2>&1 \
-      || return 1
-  else
-    echo "plane: no CA trust tool found in this image" >&2
-    return 1
-  fi
-
-  [ -f "$_plane_bundle" ] || return 1
-
-  # Both tools exit 0 when they ignore an input file, so a zero exit and an
-  # existing bundle are not evidence the certificate is trusted. Confirm one of
-  # the supplied certificates is in the output before exporting anything.
-  _plane_probe=$(cat /s3-custom-ca/* 2>/dev/null | grep -m1 -A1 'BEGIN CERTIFICATE' | tail -1)
-  if [ -n "$_plane_probe" ] && ! grep -qF "$_plane_probe" "$_plane_bundle" 2>/dev/null; then
-    echo "plane: supplied CA certificates were not picked up by the trust store" >&2
-    return 1
-  fi
-
-  export SSL_CERT_FILE="$_plane_bundle"
-  export SSL_CERT_DIR="${_plane_bundle%/*}"
-  export REQUESTS_CA_BUNDLE="$_plane_bundle"
-  export CURL_CA_BUNDLE="$_plane_bundle"
-  echo "plane: custom CA certificates installed ($_plane_bundle)"
-  return 0
-}
-
-if plane_install_custom_ca; then
-  :
-else
-  echo "plane: WARNING custom CA certificates were not installed; falling back to this image's own trust store" >&2
-  unset SSL_CERT_FILE SSL_CERT_DIR REQUESTS_CA_BUNDLE CURL_CA_BUNDLE
+{{- define "plane.s3CABundleScript" -}}
+umask 022
+out=/plane-ca/ca-bundle.crt
+custom=/plane-ca/custom-ca.crt
+if ! : > "$custom"; then
+  echo "plane: ERROR cannot write to /plane-ca" >&2
+  exit 1
 fi
-{{- end }}
+# Prints the certificates in file $1 as PEM, or fails when it holds none that parse.
+plane_cert_pem() {
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import re, ssl, sys
+d = open(sys.argv[1], "rb").read()
+b = re.findall(rb"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", d, re.S)
+if b:
+    pem = b"\n".join(b).decode("ascii")
+    ssl.create_default_context(cadata=pem)
+else:
+    ssl.create_default_context(cadata=d)
+    pem = ssl.DER_cert_to_PEM_cert(d)
+print(pem.strip())
+' "$1"
+  elif command -v node >/dev/null 2>&1; then
+    node -e '
+const { X509Certificate } = require("crypto");
+const d = require("fs").readFileSync(process.argv[1]);
+const b = d.toString("latin1").match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g);
+console.log((b || [d]).map((c) => new X509Certificate(c).toString().trim()).join("\n"));
+' "$1"
+  elif command -v openssl >/dev/null 2>&1; then
+    if grep -q -e "-----BEGIN CERTIFICATE-----" "$1"; then
+      openssl x509 -in "$1" -noout && sed -n "/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/p" "$1"
+    else
+      openssl x509 -inform DER -in "$1"
+    fi
+  else
+    grep -q -e "-----BEGIN CERTIFICATE-----" "$1" && sed -n "/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/p" "$1"
+  fi
+}
+n=0
+for f in /s3-custom-ca/*; do
+  [ -f "$f" ] || continue
+  if pem=$(plane_cert_pem "$f" 2>/dev/null) && [ -n "$pem" ]; then
+    printf '%s\n' "$pem" >> "$custom" || exit 1
+    n=$((n + 1))
+  else
+    echo "plane: WARNING ${f##*/} is not a certificate (PEM or DER); skipped" >&2
+  fi
+done
+if [ "$n" -eq 0 ]; then
+  echo "plane: WARNING no usable custom CA certificate was supplied; this service trusts only its image's own CAs" >&2
+fi
+sys=
+for c in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/cert.pem; do
+  if [ -s "$c" ]; then
+    sys=$c
+    break
+  fi
+done
+if [ -z "$sys" ]; then
+  echo "plane: WARNING no system CA bundle in this image; trusting only the supplied CA certificates" >&2
+fi
+if ! { if [ -n "$sys" ]; then cat "$sys" && echo; fi; cat "$custom"; } > "$out.tmp" || ! mv "$out.tmp" "$out"; then
+  echo "plane: ERROR cannot write $out" >&2
+  exit 1
+fi
+echo "plane: CA bundle ready at $out (${sys:-no system bundle} + $n custom certificate file(s))"
 {{- end -}}
 
 {{/*
-Render the SSL/TLS env vars needed when custom CA certs are installed.
-Caller must nindent to the correct depth.
+Env pointing every TLS stack at the bundle the init container wrote. Caller
+must nindent to the env list's depth.
 
-These are the Alpine/Debian paths, i.e. correct for the standard images only.
-They are a starting value, not the final word: plane.s3CAInitScript runs in
-every container that gets these and either re-exports them with the path this
-image's trust store actually produced, or unsets them. Every workload that
-includes this helper also includes that one -- keep it that way.
+  SSL_CERT_FILE      OpenSSL default paths (Python ssl, aiohttp, httpx), Go
+  REQUESTS_CA_BUNDLE requests
+  CURL_CA_BUNDLE     curl, and requests' fallback
+  AWS_CA_BUNDLE      boto3/botocore, AWS SDK for Go
+  GRPC_DEFAULT_SSL_ROOTS_FILE_PATH
+                     grpcio (OTLP/gRPC export). The backend images set it to
+                     their system bundle, which no longer gets the custom CA.
+  NODE_EXTRA_CA_CERTS Node.js, on top of its built-in store
+
+SSL_CERT_DIR is deliberately not set: the bundle file already holds every CA,
+and the image default is correct for each image family.
+
+The paths are the same in every image because the init container wrote them,
+so they are never pointed at a file this image lacks.
 */}}
 {{- define "plane.s3CAEnvVars" -}}
 {{- if include "plane.s3CAEnabled" . -}}
 - name: SSL_CERT_FILE
-  value: "/etc/ssl/certs/ca-certificates.crt"
-- name: SSL_CERT_DIR
-  value: "/etc/ssl/certs"
+  value: "/plane-ca/ca-bundle.crt"
 - name: REQUESTS_CA_BUNDLE
-  value: "/etc/ssl/certs/ca-certificates.crt"
+  value: "/plane-ca/ca-bundle.crt"
 - name: CURL_CA_BUNDLE
-  value: "/etc/ssl/certs/ca-certificates.crt"
+  value: "/plane-ca/ca-bundle.crt"
+- name: AWS_CA_BUNDLE
+  value: "/plane-ca/ca-bundle.crt"
+- name: GRPC_DEFAULT_SSL_ROOTS_FILE_PATH
+  value: "/plane-ca/ca-bundle.crt"
+- name: NODE_EXTRA_CA_CERTS
+  value: "/plane-ca/custom-ca.crt"
 {{- end }}
 {{- end -}}
+
+{{/*
+Env for a static Go binary in an image with no shell (argus: distroless in the
+standard build), which cannot run the init container. Go adds every PEM file in
+SSL_CERT_DIR to the system roots it loads from the image's bundle file, so
+pointing it at the mounted secrets is enough -- no bundle needs building. Go
+skips the projected volume's ..data bookkeeping entries.
+*/}}
+{{- define "plane.s3CAGoEnvVars" -}}
+{{- if include "plane.s3CAEnabled" . -}}
+- name: SSL_CERT_DIR
+  value: "/s3-custom-ca"
+{{- end }}
+{{- end -}}
+
 
 {{/*
 Render the volumes block for Node.js services that use the init container CA pattern.
