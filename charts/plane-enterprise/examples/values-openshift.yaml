@@ -41,6 +41,8 @@ services:
   email_service:
     # The image's app-user is uid 100; let the SCC choose instead.
     runAsUser: null
+    # Email's SMTP cert still comes from cert-manager (HTTP-01 via openshift-default).
+    # Without cert-manager, set generateCert: false (self-signed) or tls_secret_name.
 
   # ---------------------------------------------------------------------------
   # Bundled datastores MUST be external on OpenShift.
@@ -87,7 +89,8 @@ ingress:
     # Leave empty to serve the Ingress Operator's wildcard certificate.
     externalCertificate: ''
 
-# The router terminates TLS, so the chart's own cert-manager wiring is not used.
+# The router terminates TLS for the web hosts, so the chart issues no certificate for
+# them; app URLs are https because the Routes always are.
 ssl:
   createIssuer: false
   generateCerts: false

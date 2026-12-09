@@ -21,14 +21,14 @@ spec:
         {{- include "plane.podAnnotations" . | nindent 8 }}
     spec:
       {{- include "plane.podScheduling" (dict "svc" .Values.services.pi_beat_worker "root" $) }}
-      {{- include "plane.podSecurityContext" . }}
-      {{- with (include "plane.s3CAPodSpec" (dict "root" $ "image" (include "plane.image" (dict "image" .Values.services.pi.image "default" "makeplane/plane-pi-commercial" "root" $)) "pullPolicy" "Always")) }}
+      {{- include "plane.podSecurityContextRootGroup" (dict "root" . "ownerUid" 1000) }}
+      {{- with (include "plane.s3CAPodSpec" (dict "root" $ "image" (include "plane.image" (dict "image" .Values.services.pi.image "default" "makeplane/plane-pi-commercial" "root" $)) "pullPolicy" (.Values.services.pi.pullPolicy | default "Always"))) }}
 {{ . | indent 6 }}
       {{- end }}
       containers:
       - name: {{ .Release.Name }}-pi-beat
         {{- include "plane.containerSecurityContext" . }}
-        imagePullPolicy: Always
+        imagePullPolicy: {{ .Values.services.pi.pullPolicy | default "Always" }}
         image: {{ include "plane.image" (dict "image" .Values.services.pi.image "default" "makeplane/plane-pi-commercial" "root" $) }}
         stdin: true
         tty: true
