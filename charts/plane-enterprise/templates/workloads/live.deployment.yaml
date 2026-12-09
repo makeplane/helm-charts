@@ -53,7 +53,8 @@ spec:
       {{- if include "plane.s3CAEnabled" . }}
       initContainers:
       - name: prepare-ca-bundle
-        image: {{ .Values.services.live.init_image | default "busybox" }}
+        image: {{ .Values.services.live.init_image | default "busybox:1.38.0" }}
+        imagePullPolicy: IfNotPresent
         {{- include "plane.containerSecurityContext" . }}
         command:
           - /bin/sh

@@ -116,13 +116,21 @@ spec:
           - secretRef:
               name: {{ if not (empty .Values.external_secrets.argus_env_existingSecret) }}{{ .Values.external_secrets.argus_env_existingSecret }}{{ else }}{{ .Release.Name }}-argus-secrets{{ end }}
               optional: false
-        {{- if .Values.extraEnv }}
+        {{- if or .Values.extraEnv (include "plane.s3CAEnabled" .) }}
         env:
+          {{- with (include "plane.s3CAGoEnvVars" .) }}
+{{ . | indent 10 }}
+          {{- end }}
+          {{- if .Values.extraEnv }}
           {{- toYaml .Values.extraEnv | nindent 10 }}
+          {{- end }}
         {{- end }}
         volumeMounts:
           - name: argus-data
             mountPath: {{ include "plane.argusDataDir" . | quote }}
+          {{- with (include "plane.s3CASecretMountItem" .) }}
+{{ . | indent 10 }}
+          {{- end }}
       {{- /* Writable data dir for findings-export CSVs. The image ships it owned by
              its own uid (65532 distroless, 1000 FIPS), which breaks as soon as
              securityContext pins a different UID or OpenShift assigns one; an
@@ -132,6 +140,9 @@ spec:
       volumes:
         - name: argus-data
           emptyDir: {}
+        {{- with (include "plane.s3CASecretVolumeItem" .) }}
+{{ . | indent 8 }}
+        {{- end }}
       serviceAccount: {{ .Release.Name }}-srv-account
       serviceAccountName: {{ .Release.Name }}-srv-account
 ---

@@ -46,11 +46,17 @@ spec:
       {{- include "plane.podScheduling" (dict "svc" .Values.services.space "root" $) }}
       {{- include "plane.podSpread" (dict "svc" .Values.services.space "app" "space" "root" .) }}
       {{- include "plane.podSecurityContext" . }}
+      {{- with (include "plane.s3CAPodSpec" (dict "root" $ "image" (include "plane.image" (dict "image" .Values.services.space.image "default" "makeplane/space-commercial" "root" $)) "pullPolicy" (.Values.services.space.pullPolicy | default "Always"))) }}
+{{ . | indent 6 }}
+      {{- end }}
       containers:
       - name: {{ .Release.Name }}-space
         {{- include "plane.containerSecurityContext" . }}
         imagePullPolicy: {{ .Values.services.space.pullPolicy | default "Always" }}
         image: {{ include "plane.image" (dict "image" .Values.services.space.image "default" "makeplane/space-commercial" "root" $) }}
+        {{- with (include "plane.s3CAVolumeMounts" .) }}
+{{ . | indent 8 }}
+        {{- end }}
         stdin: true
         tty: true
         resources:
@@ -64,8 +70,11 @@ spec:
         envFrom:
           {{- with (include "plane.otel.envFrom" $) }}{{ . | nindent 10 }}{{- end }}
         {{- end }}
-        {{- if or .Values.extraEnv (eq (include "plane.otel.enabled" .) "true") }}
+        {{- if or .Values.extraEnv (include "plane.s3CAEnabled" .) (eq (include "plane.otel.enabled" .) "true") }}
         env:
+          {{- with (include "plane.s3CAEnvVars" .) }}
+{{ . | indent 10 }}
+          {{- end }}
           {{- with (include "plane.otel.serviceEnv" (dict "ctx" $ "service" "space")) }}{{ . | nindent 10 }}{{- end }}
           {{- if .Values.extraEnv }}
           {{- toYaml .Values.extraEnv | nindent 10 }}

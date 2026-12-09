@@ -1,8 +1,8 @@
 Plane Enterprise {{ .Chart.Version }} — release {{ .Release.Name }} in namespace {{ .Release.Namespace }}
 
   App version:  {{ .Values.planeVersion }}
-  URL:          {{ if or .Values.ssl.tls_secret_name (and .Values.ssl.createIssuer .Values.ssl.generateCerts) }}https{{ else }}http{{ end }}://{{ .Values.license.licenseDomain }}
-  Admin setup:  {{ if or .Values.ssl.tls_secret_name (and .Values.ssl.createIssuer .Values.ssl.generateCerts) }}https{{ else }}http{{ end }}://{{ .Values.license.licenseDomain }}/god-mode/
+  URL:          {{ if eq (include "plane.tlsEnabled" .) "true" }}https{{ else }}http{{ end }}://{{ .Values.license.licenseDomain }}
+  Admin setup:  {{ if eq (include "plane.tlsEnabled" .) "true" }}https{{ else }}http{{ end }}://{{ .Values.license.licenseDomain }}/god-mode/
 
 {{- $warnings := list }}
 
@@ -26,6 +26,12 @@ Plane Enterprise {{ .Chart.Version }} — release {{ .Release.Name }} in namespa
        the redirect check -- with nothing in the logs naming the cause. */}}
 {{- if and .Values.env.web_url (ne .Values.env.web_url (printf "http://%s" .Values.license.licenseDomain)) (ne .Values.env.web_url (printf "https://%s" .Values.license.licenseDomain)) }}
 {{- $warnings = append $warnings (printf "env.web_url (%s) does not match license.licenseDomain (%s).\n    Integration redirect URIs are generated from licenseDomain, so they will point at\n    a host your users are not on and OAuth will fail the redirect check. Set both to\n    the host users actually reach." .Values.env.web_url .Values.license.licenseDomain) }}
+{{- end }}
+
+{{- /* Plane AI's Celery broker is RabbitMQ. Without one configured here, the chart renders
+       pi an empty AMQP_URL and pi falls back to a broker on localhost. */}}
+{{- if and .Values.services.pi.enabled (empty .Values.external_secrets.pi_api_env_existingSecret) (not .Values.services.rabbitmq.local_setup) (not .Values.services.rabbitmq.external_rabbitmq_url) (not (include "plane.externalRabbitmq" .)) }}
+{{- $warnings = append $warnings "Plane AI (services.pi) needs RabbitMQ for its Celery broker, and none is configured:\n    services.rabbitmq.local_setup is false and neither\n    services.rabbitmq.external_rabbitmq_url nor external_secrets.rabbitmq.secretName is\n    set. Set one of them, or supply AMQP_URL through\n    external_secrets.pi_api_env_existingSecret." }}
 {{- end }}
 
 {{- /* Externalized credentials with no way to pick up a rotation. */}}
@@ -226,6 +232,25 @@ as "sign with SigV4".
 {{- end }}
 {{- end }}
 
+{{- /* restricted-v2 rejects pinned IDs outside the namespace range. Warn, don't fail: nonroot-v2/anyuid allow them. */}}
+{{- if eq (include "plane.openshiftRoutes" .) "true" }}
+{{- $pinned := list }}
+{{- if .Values.securityContext.enabled }}
+{{- $pod := .Values.securityContext.podSecurityContext | default dict }}
+{{- $ctr := .Values.securityContext.containerSecurityContext | default dict }}
+{{- range $k := list "runAsUser" "runAsGroup" "fsGroup" }}
+{{- if not (kindIs "invalid" (index $pod $k)) }}{{ $pinned = append $pinned (printf "securityContext.podSecurityContext.%s=%v" $k (index $pod $k)) }}{{ end }}
+{{- end }}
+{{- if not (kindIs "invalid" $ctr.runAsUser) }}{{ $pinned = append $pinned (printf "securityContext.containerSecurityContext.runAsUser=%v" $ctr.runAsUser) }}{{ end }}
+{{- end }}
+{{- if and .Values.services.email_service.enabled (not (kindIs "invalid" .Values.services.email_service.runAsUser)) }}
+{{- $pinned = append $pinned (printf "services.email_service.runAsUser=%v" .Values.services.email_service.runAsUser) }}
+{{- end }}
+{{- if $pinned }}
+{{- $warnings = append $warnings (printf "ingress.controller is openshift, but these values pin a user or group ID:\n      %s\n    OpenShift's restricted-v2 SCC rejects pods that request an ID outside the namespace's\n    range, so those pods will not be admitted. Set them to null (see\n    examples/values-openshift.yaml), or grant the ServiceAccount an SCC that allows\n    them, e.g. nonroot-v2." (join "\n      " $pinned)) }}
+{{- end }}
+{{- end }}
+
 {{- if $warnings }}
 
 ────────────────────────────────────────────────────────────────────────────────
@@ -235,6 +260,30 @@ as "sign with SigV4".
 {{ end }}
 See the "Keeping credentials out of values.yaml" section of the chart README.
 ────────────────────────────────────────────────────────────────────────────────
+{{- end }}
+
+{{- /* Chart 3.13.13 moved Plane AI's Celery broker from Redis to RabbitMQ. Shown on upgrades
+       only (a fresh install has nothing queued anywhere), and only where an earlier chart
+       gave pi Redis with these values: the bundled Redis or env.remote_redis_url, or
+       external_secrets.redis without a RabbitMQ URL (with one, pi already used RabbitMQ).
+       With pi_api_env_existingSecret the broker is the operator's to check. */}}
+{{- $piAmqpUrl := and (not (include "plane.externalRabbitmq" .)) (or .Values.services.rabbitmq.local_setup .Values.services.rabbitmq.external_rabbitmq_url) }}
+{{- $piWasRedis := ternary (not $piAmqpUrl) (or .Values.services.redis.local_setup .Values.env.remote_redis_url) (eq (include "plane.externalRedis" .) "true") }}
+{{- if and .Values.services.pi.enabled .Release.IsUpgrade (or $piWasRedis .Values.external_secrets.pi_api_env_existingSecret) }}
+
+Note: from chart 3.13.13, Plane AI (pi) uses RabbitMQ as its Celery broker, like the rest
+of Plane; with these values, earlier charts gave it Redis. Tasks still queued in Redis
+when pi switches over are not moved to RabbitMQ and don't run: background jobs queued
+in the minutes before the upgrade, such as vectorization, search-index updates and
+agent runs. Periodic jobs are queued again on their next run. To run the ones left in
+Redis, see "Draining Plane AI's Redis queues" in the chart README. pi needs RabbitMQ:
+services.rabbitmq.local_setup (the default), services.rabbitmq.external_rabbitmq_url
+or external_secrets.rabbitmq.
+{{- with .Values.external_secrets.pi_api_env_existingSecret }}
+  pi_api_env_existingSecret ({{ . }}) is set, so the broker comes from that Secret:
+  leave CELERY_BROKER_URL out of it or empty, and set AMQP_URL to your RabbitMQ. A
+  Redis URL in CELERY_BROKER_URL keeps pi on Redis.
+{{- end }}
 {{- end }}
 
 {{- with $runnerHmacNote }}
