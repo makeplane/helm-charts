@@ -44,9 +44,15 @@ spec:
             key: api-token
     {{- end }}
     {{- if eq .Values.ssl.issuer "http" }}
+    {{- /* OpenShift has no "openshift" IngressClass (it only selects the Route path), so the
+           challenge Ingress uses openshift-default there; any other class set is kept. */}}
+    {{- $solverClass := .Values.ingress.ingressClass }}
+    {{- if and (eq (include "plane.ingressController" .) "openshift") (has ($solverClass | default "") (list "" "openshift")) }}
+    {{- $solverClass = "openshift-default" }}
+    {{- end }}
     - http01:
         ingress:
-          ingressClassName: {{ .Values.ingress.ingressClass }}
+          ingressClassName: {{ $solverClass }}
     {{- end }}
 
 --- 

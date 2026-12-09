@@ -45,7 +45,7 @@ spec:
     spec:
       {{- include "plane.podScheduling" (dict "svc" .Values.services.web "root" $) }}
       {{- include "plane.podSpread" (dict "svc" .Values.services.web "app" "web" "root" .) }}
-      {{- include "plane.podSecurityContext" . }}
+      {{- include "plane.podSecurityContextRootGroup" (dict "root" . "ownerUid" (include "plane.nginxImageUid" .)) }}
       containers:
       - name: {{ .Release.Name }}-web
         {{- include "plane.containerSecurityContext" . }}

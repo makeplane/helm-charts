@@ -133,6 +133,12 @@ data:
   FASTAPI_APP_HOST: "0.0.0.0"
   FASTAPI_APP_WORKERS: "1"
 
+  {{- /* Same gate as app-vars; the pi FIPS entrypoints refuse a non-FIPS host when set. */}}
+  {{- $fips := .Values.fips | default dict }}
+  {{- if and $fips.enabled $fips.requireFips }}
+  PLANE_REQUIRE_FIPS: "1"
+  {{- end }}
+
   LIVE_BASE_URL: "http://{{ .Release.Name }}-live.{{ .Release.Namespace }}.svc.{{ .Values.env.default_cluster_domain | default "cluster.local" }}:3000/"
   LIVE_BASE_PATH: "/live"
   {{- if eq (include "plane.tlsEnabled" .) "true" }}
