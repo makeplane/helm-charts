@@ -47,7 +47,7 @@ spec:
     spec:
       {{- include "plane.podScheduling" (dict "svc" .Values.services.mcp_server "root" $) }}
       {{- include "plane.podSecurityContext" . }}
-      {{- with (include "plane.s3CAVolumes" .) }}
+      {{- with (include "plane.s3CAPodSpec" (dict "root" $ "image" (.Values.services.mcp_server.image | default "makeplane/plane-mcp-server:v0.3.7") "pullPolicy" (.Values.services.mcp_server.pullPolicy | default "Always"))) }}
 {{ . | indent 6 }}
       {{- end }}
       containers:
@@ -55,6 +55,9 @@ spec:
         {{- include "plane.containerSecurityContext" . }}
         imagePullPolicy: {{ .Values.services.mcp_server.pullPolicy | default "Always" }}
         image: {{ .Values.services.mcp_server.image | default "makeplane/plane-mcp-server:v0.3.7" }}
+        {{- with (include "plane.s3CAVolumeMounts" .) }}
+{{ . | indent 8 }}
+        {{- end }}
         stdin: true
         tty: true
         ports:
@@ -81,15 +84,6 @@ spec:
           limits:
             memory: {{ .Values.services.mcp_server.memoryLimit | default "1000Mi" | quote }}
             cpu: {{ .Values.services.mcp_server.cpuLimit | default "500m" | quote }}
-        {{- with (include "plane.s3CAVolumeMounts" .) }}
-{{ . | indent 8 }}
-        {{- end }}
-        {{- if include "plane.s3CAEnabled" . }}
-        {{- /* Only with a custom CA: the certificates have to go in before the server starts,
-               so this replaces the image's ENTRYPOINT and CMD with services.mcp_server.entrypoint
-               (the official image's own command by default). */}}
-        {{- include "plane.s3CACommand" (dict "ctx" . "entrypoint" (.Values.services.mcp_server.entrypoint | default "python -m plane_mcp http")) | nindent 8 }}
-        {{- end }}
         envFrom:
           - configMapRef:
               name: {{ .Release.Name }}-mcp-server-vars

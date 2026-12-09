@@ -474,74 +474,6 @@ ingress:
     entryPoints: ['websecure']
 ```
 
-## Upgrading RabbitMQ from 3.13 to 4.2
-
-This chart now ships `rabbitmq:4.2.9-management-alpine`. RabbitMQ 3.x is end-of-life and no longer receives security updates.
-
-> [!IMPORTANT]
-> **Upgrade the application before, or together with, this chart — not after.** RabbitMQ 4.2 refuses any AMQP connection that negotiates
-> a `frame_max` below 8192, and the `amqplib` client used by `silo`, `live` and `flux` defaulted to 4096 until 0.10.6. On a Plane build
-> older than the one carrying that bump, moving the broker to 4.2.9 silently kills those consumers: the broker logs
-> `failed to negotiate connection parameters: negotiated frame_max = 4096 is lower than the minimum allowed value (8192)`, integrations
-> and exports stop, and **every pod still reports `Ready`**. Celery and the pika-based consumers are unaffected, which makes the failure
-> easy to miss. Verified end to end — `plane-exports`, `silo-api` and `silo-integrations` all dropped to 0 consumers.
->
-> If you must stage them, pin `services.rabbitmq.image` to `rabbitmq:3.13.6-management-alpine` when taking this chart, upgrade
-> `planeVersion`, then remove the pin.
->
-> **The chart enforces this.** `services.rabbitmq.minPlaneVersion` is the lowest `planeVersion` known to work with a broker
-> that enforces the `frame_max` floor, and ships as `4.2.0` — the first release whose images carry `amqplib` 0.10.9. Set a
-> lower `planeVersion` while this chart deploys a broker tagged `4.1` or newer and rendering fails with an explanation rather
-> than deploying a broken stack. A `4.0.x` broker is not gated: the `frame_max` minimum arrived in 4.1.0. Branch, preview and
-> prerelease tags are always allowed through — they cannot be compared here. Set the floor to `''` to bypass the check.
-
-**If you are upgrading an existing install with `services.rabbitmq.local_setup: true`, do this first.** The chart upgrade restarts the broker StatefulSet against the same volume, and RabbitMQ requires all stable feature flags to be enabled *before* a major upgrade — otherwise the 4.2 node refuses to start and your queues are unreachable until you roll back.
-
-```bash
-# 0. Snapshot the RabbitMQ volume. This upgrade cannot be reversed and
-#    `helm rollback` will not undo it -- see the notes below.
-
-# 1. While still on 3.13, enable every stable feature flag.
-kubectl -n <namespace> exec <release>-rabbitmq-wl-0 -- rabbitmqctl enable_feature_flag all
-
-# 2. Confirm nothing stable is left disabled. On 3.13 `khepri_db` is an
-#    EXPERIMENTAL flag, so step 1 does not touch it -- and it must stay
-#    disabled here: a 3.13 node with Khepri enabled cannot be upgraded to
-#    4.x at all and needs a blue-green migration instead.
-kubectl -n <namespace> exec <release>-rabbitmq-wl-0 -- rabbitmqctl list_feature_flags
-
-# 3. Now run the chart upgrade, then confirm the broker came back.
-kubectl -n <namespace> exec <release>-rabbitmq-wl-0 -- rabbitmqctl status | grep 'RabbitMQ version'
-```
-
-Notes:
-
-- **Step 1 will normally report nothing to do.** A node whose data directory was created by 3.13 enables every stable flag at birth (measured on a fresh 3.13.7: all stable flags enabled, only experimental `khepri_db` disabled), which is the case for any install this chart created. Disabled stable flags come from a volume carried across older series. Run it to confirm, not to change anything. On 3.13 the command cannot turn Khepri on, because `khepri_db` is *experimental* there — that is **not** true on 4.2, where the same flag is stable (see below).
-- **Do not jump straight to 4.3.** RabbitMQ does not support a direct 3.13 → 4.3 upgrade ([version upgradability](https://www.rabbitmq.com/docs/upgrade#rabbitmq-version-upgradability)); 4.2 is the supported hop, and a later chart release will move to 4.3. Two further things break on 4.3 but not on 4.2: Celery's control/event queues (fixed in the application by `CELERY_CONTROL_QUEUE_EXCLUSIVE` / `CELERY_EVENT_QUEUE_EXCLUSIVE`), and `x-consumer-timeout` on classic queues.
-- **This upgrade is one-way. Snapshot the volume first.** Once a 4.2 node has started on a data directory, 3.13 cannot start on it again — and this is **not** conditional on enabling `khepri_db`. Measured: after a 3.13.7 → 4.2.9 upgrade the node still reported `khepri_db` *disabled* and was still using Mnesia, with no Khepri directories on disk, and 3.13.7 still refused to come back up. The failure mode is the awkward one — the container does **not** exit, it sits in `Waiting for Khepri projections` indefinitely, so there is no CrashLoopBackOff to alert on, only a pod that never becomes Ready. A `helm rollback` will not save you, because the data directory is what changed. Your only way back is a **pre-upgrade volume snapshot**, or a blue-green migration onto a fresh volume.
-- **The broker's readiness probe checks that it is actually serving.** It runs `rabbitmq-diagnostics check_running` (the app is booted, not merely listening) followed by `check_port_connectivity`, every 15s with a `failureThreshold` of 3 — so a broker that boots but never finishes leaves the pod NotReady within ~45s and is taken out of the Service. Note that `rabbitmq-diagnostics ping` is **not** sufficient here: it passes against a node stuck mid-boot, because the runtime is alive even though the broker is not.
-- **No queue changes are required for the broker this chart deploys.** Existing queues keep their arguments and are re-declared as-is by the application; durable messages survive the restart. Verified end to end on a 3.13.6 → 4.2.9 in-place upgrade with pre-existing queues. This holds because the chart runs a **single-node** broker, where classic queue mirroring — removed in 4.0 — cannot be in effect. Plane sets no `ha-mode` policy itself.
-- **Using an external broker?** If `services.rabbitmq.local_setup: false` and you point `external_rabbitmq_url` at a managed or clustered broker (Amazon MQ, CloudAMQP, your own cluster), this chart does not manage its version — upgrade it on the provider side, following the same feature-flag prerequisite. Check for mirrored classic queues first, because 4.0 removed mirroring and any still-mirrored queue silently loses its replicas:
-
-  ```bash
-  rabbitmq-queues check_if_cluster_has_classic_queue_mirroring_policy
-  ```
-
-  If that reports a policy, migrate those queues to quorum queues (or do a blue-green migration) before upgrading.
-
-### Reaching 4.3 later: the 4.2 feature flags
-
-A node upgraded in place to 4.2 leaves the flags 4.2 introduced **disabled** — measured on a 3.13.7 → 4.2.9 upgrade: `khepri_db`, `rabbitmq_4.0.0`, `rabbitmq_4.1.0`, `rabbitmq_4.2.0` and `rabbit_exchange_type_local_random` were all disabled afterwards, and the node kept using Mnesia. RabbitMQ 4.3 requires them, so they have to be enabled before that hop.
-
-**Do this as a deliberate step once 4.2 has been running cleanly — not as part of the upgrade.** On 4.2 `khepri_db` is *stable*, so `enable_feature_flag all` enables it, which converts the metadata store from Mnesia to Khepri. That conversion cannot be undone within 4.x either, so take a fresh volume snapshot before running it. (The route back to 3.13 is already gone by this point — see the one-way note above.)
-
-```bash
-kubectl -n <namespace> exec <release>-rabbitmq-wl-0 -- rabbitmqctl enable_feature_flag all
-kubectl -n <namespace> exec <release>-rabbitmq-wl-0 -- rabbitmqctl list_feature_flags
-```
-
-Until you run this the broker is fully supported on 4.2 and Plane works normally; the only thing you cannot do is upgrade to 4.3.
-
 ## Installing Plane
 
 1. Open Terminal or any other command-line app that has access to Kubernetes tools on your local system.
@@ -550,7 +482,7 @@ Until you run this the broker is fully supported on 4.2 and Plane works normally
    Copy the format of constants below, paste it on Terminal to start setting environment variables, set values for each variable, and hit ENTER or RETURN.
 
    ```bash
-   PLANE_VERSION=v4.2.0 # or the last released version
+   PLANE_VERSION=v4.1.4 # or the last released version
    DOMAIN_NAME=<subdomain.domain.tld or domain.tld>
    ```
 
@@ -606,7 +538,7 @@ Until you run this the broker is fully supported on 4.2 and Plane works normally
 
      Make sure you set the minimum required values as below.
 
-     - `planeVersion: v4.2.0 <or the last released version>`
+     - `planeVersion: v4.1.4 <or the last released version>`
      - `license.licenseDomain: <The domain you have specified to host Plane>`
      - `ingress.enabled: <true | false>`
      - `ingress.controller: <traefik | openshift | nginx — required unless ingressClass is exactly nginx/openshift/traefik*>`
@@ -633,7 +565,7 @@ Until you run this the broker is fully supported on 4.2 and Plane works normally
 
 | Setting               |      Default      | Required | Description                                                                                                                                                                          |
 | --------------------- | :---------------: | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| planeVersion          |      v4.2.0       |   Yes    | Specifies the version of Plane to be deployed. Copy this from prime.plane.so.                                                                                                        |
+| planeVersion          |      v4.1.4       |   Yes    | Specifies the version of Plane to be deployed. Copy this from prime.plane.so.                                                                                                        |
 | license.licenseDomain | plane.example.com |   Yes    | The fully-qualified domain name (FQDN) in the format `sudomain.domain.tld` or `domain.tld` that the license is bound to. It is also attached to your `ingress` host to access Plane. |
 | license.licenseServer | https://prime.plane.so | | License server the instance activates and syncs with. Keep the default for online installs. |
 
@@ -671,9 +603,14 @@ bundled datastores are not `makeplane/*-commercial` images and are never suffixe
 
 ### Custom CA Certificates
 
-Use this when Plane makes outbound TLS calls to a service (S3-compatible storage, a self-hosted Git server, an identity provider) whose certificate is signed by a private or internal CA. It is **independent of `airgapped.enabled`** — set it in any deployment (including non-airgapped). The chart mounts the cert(s) into the relevant pods, runs `update-ca-certificates`, and points the runtime (including Node.js via `NODE_EXTRA_CA_CERTS` and boto via `AWS_CA_BUNDLE`) at the resulting bundle.
+Use this when Plane makes outbound TLS calls to a service (S3-compatible storage, an LLM gateway, SMTP, a self-hosted Git server, an identity provider, webhook receivers) whose certificate is signed by a private or internal CA. It is **independent of `airgapped.enabled`** — set it in any deployment (including non-airgapped). It works the same whether pods run as root, as a non-root UID (`securityContext.enabled`), under an OpenShift-assigned UID, or on the FIPS images.
 
-Python workloads running as root update the image's system trust store. Under `securityContext.enabled=true` they can't write to it, so they combine the image's CA bundle with these certs in a directory of their own, in `/tmp`, or in `/dev/shm` if `/tmp` is read-only, and set `SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE` and `AWS_CA_BUNDLE` to it for the service they start. Those variables aren't in a `kubectl exec` shell, which still sees the pod's defaults, so a command run that way doesn't trust these CAs on a non-root install. If neither way works, for example because a file isn't a PEM certificate, the pod logs `WARNING custom CA certificates were not installed` and starts anyway, without trusting these CAs, and `Ready` doesn't show it.
+How it works: each Plane workload that makes outbound TLS calls gets an init container, `plane-ca-bundle`, that runs the workload's own image and writes the image's system CA bundle plus your certificates into a pod-local `emptyDir` at `/plane-ca`. Every TLS stack in the pod is pointed at that file: `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `AWS_CA_BUNDLE` and `GRPC_DEFAULT_SSL_ROOTS_FILE_PATH` at `/plane-ca/ca-bundle.crt`, and `NODE_EXTRA_CA_CERTS` at `/plane-ca/custom-ca.crt` (your certificates only, added to Node.js's built-in store). Public CAs stay trusted. The image's own trust store is never modified, which is why no root access is needed, and no extra image has to be mirrored for airgapped installs.
+
+- Workloads covered: api, external-api, worker, worker-importers, beat-worker, automation-consumer, webhook-consumer, outbox-poller, agent-consumer, the migrator and search-index Jobs, pi-api/beat/worker/migrator, email, runner, mcp-server, iframely, space and live-exporter. `live` and `silo` keep their existing `NODE_EXTRA_CA_CERTS` init container (`services.live.init_image`). `argus` is a static Go binary in a shell-less image, so it reads the mounted certificates directly through `SSL_CERT_DIR=/s3-custom-ca` and needs them in PEM form. web, admin, docs and drawio serve static files and make no outbound calls.
+- Certificates may be PEM (one or more per file) or DER, except for `live`, `silo`, `email` and `argus`, which need PEM: `live` and `silo` pass the files to Node unchecked, the email image has no tool to convert DER, and Go reads PEM only. A file that is not a usable certificate is skipped with a `plane: WARNING` line in the `plane-ca-bundle` container's log, and the service still starts with its image's own CAs — check that log if a private endpoint is not trusted.
+- Each certificate is also mounted at `/s3-custom-ca/<key>` for settings that take a file path (e.g. a Postgres `sslrootcert`).
+- Setting the same variables in `extraEnv` overrides the chart's values, because `extraEnv` is rendered last.
 
 | Setting               | Default | Required | Description                                                                                                                                                                                                                                                                                            |
 | --------------------- | :-----: | :------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -725,14 +662,23 @@ by default) so existing installs are unchanged.
 
 When enabled, the context is applied to all first-party Plane workloads (api, web,
 space, admin, live, worker, beat-worker, automation-consumer, outbox-poller, silo,
-iframely, runner, argus, pi-api/beat/worker, and the migration Jobs — including
-their busybox init containers).
+iframely, runner, argus, pi-api/beat/worker, the migration Jobs) and to the bundled
+drawio. Init containers get the same container context.
+
+web, admin, pi-beat and drawio can write their runtime paths only as their image's
+own UID or as group 0. Under any other pinned UID (a custom UID such as `10001`, or
+uid `1000` on the FIPS web/admin images, whose nginx user is `998`) their pods also
+get `supplementalGroups: [0]`; set `podSecurityContext.supplementalGroups` yourself,
+even to `[]`, to turn that off.
+
+`readOnlyRootFilesystem` is not supported: several images write into their own
+filesystem at runtime, and the chart mounts no writable volumes over those paths.
 
 It is **not** applied to the bundled local infrastructure (postgres, redis, rabbitmq,
 minio, opensearch), which use third-party images with their own UID/GID requirements
 and are intended for local/dev use — run those externally in hardened clusters and
 leave `local_setup` off. The email service also keeps its own `securityContext`
-(its image pins UID 100).
+(its image pins UID 100; the FIPS image's user is 999, but 100 works there too).
 
 | Setting                                  |     Default      | Required | Description                                                                                    |
 | ---------------------------------------- | :--------------: | :------: | ---------------------------------------------------------------------------------------------- |
@@ -899,8 +845,7 @@ the bundled datastores off. Three things to know before you use it:
 | Setting                                 |              Default              | Required | Description                                                                                                                                                                                                                                                                                                                                |
 | --------------------------------------- | :-------------------------------: | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | services.rabbitmq.local_setup           |               true                |          | Plane uses `rabbitmq` as message queuing system. This can be hosted within kubernetes as part of helm chart deployment or can be used as hosted service remotely (e.g. aws mq or similar services). Set this to `true` when you choose to setup stateful deployment of `rabbitmq`. Mark it as `false` when using a remotely hosted service |
-| services.rabbitmq.image                 | rabbitmq:4.2.9-management-alpine |          | Using this key, user must provide the docker image name to setup the stateful deployment of `rabbitmq`. (must be set when `services.rabbitmq.local_setup=true`)                                                                                                                                                                            |
-| services.rabbitmq.minPlaneVersion     |                4.2.0                 |          | Lowest `planeVersion` whose `amqplib` can reach a broker that enforces the `frame_max` floor. When this chart deploys a broker tagged `4.1` or newer and `planeVersion` is an exact release below this floor, rendering fails instead of deploying a stack whose silo/live consumers cannot connect. `4.0.x` is not gated (the minimum arrived in 4.1.0). Branch, preview and prerelease tags are not compared. Set to `''` to disable the check. |
+| services.rabbitmq.image                 | rabbitmq:3.13.6-management-alpine |          | Using this key, user must provide the docker image name to setup the stateful deployment of `rabbitmq`. (must be set when `services.rabbitmq.local_setup=true`)                                                                                                                                                                            |
 | services.rabbitmq.pullPolicy            |           IfNotPresent            |          | Using this key, user can set the pull policy for the stateful deployment of `rabbitmq`. (must be set when `services.rabbitmq.local_setup=true`)                                                                                                                                                                                            |
 | services.rabbitmq.servicePort           |               5672                |          | This key sets the default port number to be used while setting up stateful deployment of `rabbitmq`.                                                                                                                                                                                                                                       |
 | services.rabbitmq.managementPort        |               15672               |          | This key sets the default management port number to be used while setting up stateful deployment of `rabbitmq`.                                                                                                                                                                                                                            |
@@ -978,8 +923,8 @@ Mapping updates and rebuilds of existing indexes stay manual, from an api pod: `
 | services.minio.local_setup            |        true        |          | Plane uses `minio` as the default file storage drive. This storage can be hosted within kubernetes as part of helm chart deployment or can be used as hosted service remotely (e.g. aws S3 or similar services). Set this to `true` when you choose to setup stateful deployment of `minio`. Mark it as `false` when using a remotely hosted database |
 | services.minio.image | docker.io/pgsty/silo:RELEASE.2026-09-16T00-00-00Z | | Using this key, user must provide the docker image name to setup the stateful deployment of `minio`. (must be set when `services.minio.local_setup=true`) |
 | services.minio.image_mc | docker.io/pgsty/mc:RELEASE.2026-09-16T00-00-00Z | | Using this key, user must provide the docker image name to setup the job deployment of `minio client`. (must be set when `services.minio.local_setup=true`) |
-| services.minio.init_image             |      busybox       |          | Using this key, user must provide the docker image name used by the init container of the `minio client` job, which waits for `minio` to become resolvable. (must be set when `services.minio.local_setup=true`)                                                                                                                                      |
-| services.minio.pullPolicy             |    IfNotPresent    |          | Using this key, user can set the pull policy for the stateful deployment of `minio`. (must be set when `services.minio.local_setup=true`)                                                                                                                                                                                                             |
+| services.minio.init_image             |      busybox:1.38.0       |          | Using this key, user must provide the docker image name used by the init container of the `minio client` job, which waits for `minio` to become resolvable. (must be set when `services.minio.local_setup=true`)                                                                                                                                      |
+| services.minio.pullPolicy             |    IfNotPresent    |          | Using this key, user can set the pull policy for the `minio` StatefulSet and its bucket-setup Job (`image_mc`). (must be set when `services.minio.local_setup=true`)                                                                                                                                                                                                             |
 | services.minio.volumeSize             |        3Gi         |          | While setting up the stateful deployment, while creating the persistant volume, volume allocation size need to be provided. This key helps you set the volume allocation size. Unit of this value must be in Mi (megabyte) or Gi (gigabyte)                                                                                                           |
 | services.minio.root_user              |       admin        |          | Storage credentials are requried to access the hosted stateful deployment of `minio`. Use this key to set the username for the stateful deployment.                                                                                                                                                                                                   |
 | services.minio.root_password          |                    |          | Root password of the bundled `minio`, also used by the app. Empty keeps the password this release already has; a first `helm install` generates one. An upgrade never changes it, and renders without cluster access (`helm template`, GitOps) use the old `password`, so set it there with `openssl rand -hex 20` (MinIO accepts at most 40 characters). Changing it on a running install is safe: `minio` and the app restart with the new value and every file stays. |
@@ -1079,7 +1024,7 @@ The ingress forwards `/<env.docstore_bucket>` to MinIO's S3 API, because the bro
 | services.live.memoryRequest        |                    512Mi                     |          | Every deployment in kubernetes can be set to use minimum memory they are allowed to use. This key sets the memory request for this deployment to use.                                                           |
 | services.live.cpuRequest           |                     100m                     |          | Every deployment in kubernetes can be set to use minimum cpu they are allowed to use. This key sets the cpu request for this deployment to use.                                                                 |
 | services.live.image                | makeplane/live-commercial |          | This deployment needs a preconfigured docker image to function. Docker image name is provided by the owner and must not be changed for this deployment                                                          |
-| services.live.init_image           |                   busybox                    |          | Using this key, user can provide the docker image used by the `live` init container, which assembles the custom S3 CA bundle. Only rendered when a custom S3 CA is configured (`airgapped.enabled` with an S3 CA secret). An override must be BusyBox-compatible: the init script needs `/bin/sh`, `ls`, `cat`, and `touch`. If any is missing the init container fails and `live` never starts |
+| services.live.init_image           |                   busybox:1.38.0                    |          | Using this key, user can provide the docker image used by the `live` init container, which assembles the custom S3 CA bundle. Only rendered when a custom CA is configured (`customCA.*`, or the legacy `airgapped.s3*` keys). An override must be BusyBox-compatible: the init script needs `/bin/sh`, `ls`, `cat`, and `touch`. If any is missing the init container fails and `live` never starts |
 | services.live.pullPolicy           |                    Always                    |          | Using this key, user can set the pull policy for the deployment of `live`.                                                                                                                                      |
 | env.live_sentry_dsn                |                                              |          | (optional) Live service deployment comes with some of the preconfigured integration. Sentry is one among those. Here user can set the Sentry provided DSN for this integration.                                 |
 | env.live_sentry_environment        |                                              |          | (optional) Live service deployment comes with some of the preconfigured integration. Sentry is one among those. Here user can set the Sentry environment name (as configured in Sentry) for this integration.   |
@@ -1168,7 +1113,7 @@ The ingress forwards `/<env.docstore_bucket>` to MinIO's S3 API, because the bro
 | services.silo.memoryRequest                   |                    256Mi                     |                                                                 | Every deployment in kubernetes can be set to use minimum memory they are allowed to use. This key sets the memory request for this deployment to use.                                                           |
 | services.silo.cpuRequest                      |                    100m                      |                                                                 | Every deployment in kubernetes can be set to use minimum cpu they are allowed to use. This key sets the cpu request for this deployment to use.                                                                  |
 | services.silo.image                           | makeplane/silo-commercial |                                                                 | This deployment needs a preconfigured docker image to function. Docker image name is provided by the owner and must not be changed for this deployment                                                          |
-| services.silo.init_image                      |                   busybox                    |                                                                 | Using this key, user can provide the docker image used by the `silo` init containers, which wait for RabbitMQ to become resolvable and (when a custom S3 CA is configured) assemble the CA bundle. An override must be BusyBox-compatible: the init scripts need `/bin/sh`, `grep`, `nslookup`, `sleep`, `ls`, `cat`, and `touch`. If any is missing the affected init container fails and `silo` never starts |
+| services.silo.init_image                      |                   busybox:1.38.0                    |                                                                 | Using this key, user can provide the docker image used by the `silo` init containers, which wait for RabbitMQ to become resolvable and (when a custom S3 CA is configured) assemble the CA bundle. An override must be BusyBox-compatible: the init scripts need `/bin/sh`, `grep`, `nslookup`, `sleep`, `ls`, `cat`, and `touch`. If any is missing the affected init container fails and `silo` never starts |
 | services.silo.pullPolicy                      |                    Always                    |                                                                 | Using this key, user can set the pull policy for the deployment of `silo`.                                                                                                                                      |
 | services.silo.assign_cluster_ip               |                    false                     |                                                                 | Set it to `true` if you want to assign `ClusterIP` to the service                                                                                                                                               |
 | services.silo.nodeSelector                    |                      {}                      |                                                                 | This key allows you to set the node selector for the deployment of `silo`. This is useful when you want to run the deployment on specific nodes in your Kubernetes cluster.                                     |
@@ -1287,7 +1232,7 @@ Operational notes:
 | services.pi.memoryRequest              |                        512Mi                         |          | Memory request for the Plane AI (PI) API deployment.                                                                                                                                                                        |
 | services.pi.cpuRequest                 |                        200m                          |          | CPU request for the Plane AI (PI) API deployment.                                                                                                                                                                            |
 | services.pi.image                      | makeplane/plane-pi-commercial     |          | Docker image for the Plane AI (PI) service.                                                                                                                                                                                 |
-| services.pi.pullPolicy                 |                        Always                        |          | Image pull policy for the Plane AI (PI) deployment.                                                                                                                                                                         |
+| services.pi.pullPolicy                 |                        Always                        |          | Image pull policy for the Plane AI (PI) workloads: pi-api, pi-beat, pi-worker and the pi migrator Job.                                                                                                                                                                         |
 | services.pi.assign_cluster_ip          |                        false                         |          | Set it to `true` if you want to assign `ClusterIP` to the Plane AI (PI) API service.                                                                                                                                        |
 | services.pi.nodeSelector               |                          {}                          |          | Node selector for the Plane AI (PI) API deployment.                                                                                                                                                                         |
 | services.pi.tolerations                |                          []                          |          | Tolerations for the Plane AI (PI) API deployment.                                                                                                                                                                           |
@@ -1661,7 +1606,7 @@ On a new install with no work items yet, you can turn both on together.
 
 ### Draw.io Deployment
 
-Self-hosted [draw.io](https://www.drawio.com/) for the Wiki editor's diagram extension. Like the other bundled services it is gated by `services.drawio.local_setup` (default `false`). With `local_setup: true` the nginx, Traefik and OpenShift ingress templates serve it on the `/drawio/` path prefix of the license domain and `DRAWIO_EMBED_URL` is set to `<scheme>://<licenseDomain>/drawio`. With `local_setup: false`, `DRAWIO_EMBED_URL` comes from `env.drawio_remote_url`, and when that is empty too the editor uses the diagrams.net cloud. The image serves its webapp at `/`, so the ingress strips the `/drawio` prefix before forwarding, and a request for exactly `/drawio` is redirected to `/drawio/` (Traefik `<release>-drawio-redirect` Middleware; nginx `<release>-drawio-redirect` Ingress). On nginx this uses a separate `<release>-drawio` Ingress with `rewrite-target`, which switches ingress-nginx to regex path matching for the whole host. `makeplane/drawio` is versioned independently of `planeVersion`.
+Self-hosted [draw.io](https://www.drawio.com/) for the Wiki editor's diagram extension. Like the other bundled services it is gated by `services.drawio.local_setup` (default `false`). With `local_setup: true` the nginx, Traefik and OpenShift ingress templates serve it on the `/drawio/` path prefix of the license domain and `DRAWIO_EMBED_URL` is set to `<scheme>://<licenseDomain>/drawio`. With `local_setup: false`, `DRAWIO_EMBED_URL` comes from `env.drawio_remote_url`, and when that is empty too the editor uses the diagrams.net cloud. The image serves its webapp at `/`, so the ingress strips the `/drawio` prefix before forwarding, and a request for exactly `/drawio` is redirected to `/drawio/` (Traefik `<release>-drawio-redirect` Middleware; nginx `<release>-drawio-redirect` Ingress). OpenShift Routes cannot redirect, so there drawio runs under the `/drawio` Tomcat context instead (`DRAWIO_SERVER_URL`), its Route forwards `/drawio` unchanged, and Tomcat redirects the bare path itself. On nginx this uses a separate `<release>-drawio` Ingress with `rewrite-target`, which switches ingress-nginx to regex path matching for the whole host. `makeplane/drawio` is versioned independently of `planeVersion`.
 
 | Setting                                  |         Default          | Required | Description                                                                                                                                                                             |
 | ---------------------------------------- | :----------------------: | :------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1722,7 +1667,6 @@ Runs the [Plane MCP server](https://github.com/makeplane/plane-mcp-server) insid
 | services.mcp_server.cpuRequest      |                     100m                     |          | CPU request for the MCP server deployment.                                                                                                                                                     |
 | services.mcp_server.image           |     makeplane/plane-mcp-server:v0.3.7        |          | Docker image (with tag) for the MCP server. Not tied to `planeVersion`; the MCP server is released on its own cadence.                                                                        |
 | services.mcp_server.pullPolicy      |                    Always                    |          | Image pull policy for the MCP server deployment.                                                                                                                                                |
-| services.mcp_server.entrypoint      |          python -m plane_mcp http            |          | Used only with a custom CA (`customCA`): the chart installs the CA, then runs this command instead of the image's own, because the CA has to be in place before the server starts. The default is the official image's command; set it if you run an image that starts differently. Without a custom CA the image's own command runs. |
 | services.mcp_server.assign_cluster_ip |                   false                    |          | Set it to `true` if you want to assign `ClusterIP` to the service                                                                                                                              |
 | services.mcp_server.path_prefix     |                    /mcp                      |          | URL path prefix (`MCP_PATH_PREFIX`) the MCP server is mounted on. The nginx, Traefik and OpenShift ingress templates route this prefix on the Plane host to the MCP server.                     |
 | services.mcp_server.plane_base_url  |                      ""                      |          | Public Plane URL (`PLANE_BASE_URL`) the MCP server advertises. Leave empty to derive it from `license.licenseDomain` and the ingress TLS setting.                                               |

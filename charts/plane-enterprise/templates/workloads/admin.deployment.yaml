@@ -45,7 +45,7 @@ spec:
     spec:
       {{- include "plane.podScheduling" (dict "svc" .Values.services.admin "root" $) }}
       {{- include "plane.podSpread" (dict "svc" .Values.services.admin "app" "admin" "root" .) }}
-      {{- include "plane.podSecurityContext" . }}
+      {{- include "plane.podSecurityContextRootGroup" (dict "root" . "ownerUid" (include "plane.nginxImageUid" .)) }}
       containers:
       - name: {{ .Release.Name }}-admin
         {{- include "plane.containerSecurityContext" . }}

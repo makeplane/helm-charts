@@ -58,10 +58,23 @@ spec:
           - secretRef:
               name: {{ if not (empty .Values.external_secrets.argus_env_existingSecret) }}{{ .Values.external_secrets.argus_env_existingSecret }}{{ else }}{{ .Release.Name }}-argus-secrets{{ end }}
               optional: false
-        {{- if .Values.extraEnv }}
+        {{- if or .Values.extraEnv (include "plane.s3CAEnabled" .) }}
         env:
+          {{- with (include "plane.s3CAGoEnvVars" .) }}
+{{ . | indent 10 }}
+          {{- end }}
+          {{- if .Values.extraEnv }}
           {{- toYaml .Values.extraEnv | nindent 10 }}
+          {{- end }}
         {{- end }}
+        {{- with (include "plane.s3CASecretMountItem" .) }}
+        volumeMounts:
+{{ . | indent 10 }}
+        {{- end }}
+      {{- with (include "plane.s3CASecretVolumeItem" .) }}
+      volumes:
+{{ . | indent 8 }}
+      {{- end }}
       restartPolicy: OnFailure
       serviceAccount: {{ .Release.Name }}-srv-account
       serviceAccountName: {{ .Release.Name }}-srv-account

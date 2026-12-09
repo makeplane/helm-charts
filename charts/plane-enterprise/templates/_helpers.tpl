@@ -139,6 +139,31 @@ Place inside spec.template.spec — call with the root context, e.g.
 {{- end -}}
 
 {{/*
+plane.podSecurityContext, plus supplementalGroups [0] when a pinned UID is not ownerUid and runAsGroup is
+not 0 (images that write only as their owner or group 0). Call with (dict "root" $ "ownerUid" 1000).
+*/}}
+{{- define "plane.podSecurityContextRootGroup" -}}
+{{- $root := .root -}}
+{{- $pod := $root.Values.securityContext.podSecurityContext | default dict -}}
+{{- $ctr := $root.Values.securityContext.containerSecurityContext | default dict -}}
+{{- $uid := $pod.runAsUser -}}
+{{- if not (kindIs "invalid" $ctr.runAsUser) }}{{ $uid = $ctr.runAsUser }}{{ end -}}
+{{- $gid := $pod.runAsGroup -}}
+{{- if not (kindIs "invalid" $ctr.runAsGroup) }}{{ $gid = $ctr.runAsGroup }}{{ end -}}
+{{- $add := and $root.Values.securityContext.enabled (not (hasKey $pod "supplementalGroups")) (not (kindIs "invalid" $uid)) (ne (toString $uid) (toString .ownerUid)) (ne (toString $gid) "0") -}}
+{{- if $add }}
+      securityContext: {{- toYaml (merge (dict "supplementalGroups" (list 0)) $pod) | nindent 8 }}
+{{- else }}
+{{- include "plane.podSecurityContext" $root }}
+{{- end }}
+{{- end -}}
+
+{{/* Owner of the web/admin images' nginx paths: uid 998 on the UBI-based FIPS images, 1000 otherwise. */}}
+{{- define "plane.nginxImageUid" -}}
+{{- if (.Values.fips | default dict).enabled }}998{{ else }}1000{{ end -}}
+{{- end -}}
+
+{{/*
 Container-level securityContext. Rendered only when securityContext.enabled is true.
 Mirrors the kustomize nonroot-security-context component (container patch).
 Place inside a container/initContainer entry — call with the root context, e.g.
@@ -241,7 +266,10 @@ the FIPS image runs as a different uid with its own writable path; set it
 explicitly to override either way.
 */}}
 {{- define "plane.argusDataDir" -}}
-{{- .Values.env.argus_envs.data_dir | default (ternary "/app/data" "/home/nonroot/data" (.Values.fips | default dict).enabled) -}}
+{{- /* Nil-safe: --reuse-values from a chart without these keys passes nil, which ternary rejects. */ -}}
+{{- $fipsOn := eq (toString (.Values.fips | default dict).enabled) "true" -}}
+{{- $argusEnvs := .Values.env.argus_envs | default dict -}}
+{{- $argusEnvs.data_dir | default (ternary "/app/data" "/home/nonroot/data" $fipsOn) -}}
 {{- end -}}
 
 {{/*
@@ -314,231 +342,207 @@ customCA single secret > airgapped.s3Secrets > airgapped single secret.
 {{- end -}}
 
 {{/*
-Render the volumes block for custom S3 CA certificates.
-Always uses a projected volume so both single-secret (legacy) and multi-secret configs
-produce the same volume structure.
-Caller must nindent to the correct depth.
+Custom CA trust: an init container (the workload's own image, any UID) writes system bundle + custom CAs
+to /plane-ca and env points TLS there. Bad cert files are skipped with a warning.
 */}}
-{{- define "plane.s3CAVolumes" -}}
+
+{{/* Custom CA pod volumes, as list items under a caller-owned `volumes:`. Call with the root context. */}}
+{{- define "plane.s3CAVolumeItems" -}}
 {{- if include "plane.s3CAEnabled" . -}}
-volumes:
-  - name: s3-custom-ca
-    projected:
-      sources:
-        {{- include "plane.s3CAProjectedSources" . | trim | nindent 6 }}
+{{ include "plane.s3CASecretVolumeItem" . }}
+- name: plane-ca-bundle
+  emptyDir: {}
+{{- end }}
+{{- end -}}
+
+{{/* Just the CA secrets volume, as one list item. Call with the root context. */}}
+{{- define "plane.s3CASecretVolumeItem" -}}
+{{- if include "plane.s3CAEnabled" . -}}
+- name: s3-custom-ca
+  projected:
+    sources:
+      {{- include "plane.s3CAProjectedSources" . | trim | nindent 6 }}
 {{- end }}
 {{- end -}}
 
 {{/*
-Render the volumeMounts block for custom S3 CA certificates.
-Caller must nindent to the correct depth.
+The CA-bundle init container, as a list item. Call with (dict "root" $ "image" .. "pullPolicy" ..), plus
+"securityContext" only for a workload that pins its own (email).
 */}}
+{{- define "plane.s3CAInitContainerItem" -}}
+{{- $root := .root -}}
+{{- if include "plane.s3CAEnabled" $root -}}
+- name: plane-ca-bundle
+  image: {{ .image }}
+  imagePullPolicy: {{ .pullPolicy | default "Always" }}
+  {{- if hasKey . "securityContext" }}
+  {{- with .securityContext }}
+  securityContext: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- else if $root.Values.securityContext.enabled }}
+  securityContext: {{- toYaml $root.Values.securityContext.containerSecurityContext | nindent 4 }}
+  {{- end }}
+  command:
+    - /bin/sh
+    - -c
+    - |
+      {{- include "plane.s3CABundleScript" $root | nindent 6 }}
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+  volumeMounts:
+    - name: s3-custom-ca
+      mountPath: /s3-custom-ca
+      readOnly: true
+    - name: plane-ca-bundle
+      mountPath: /plane-ca
+{{- end }}
+{{- end -}}
+
+{{/* `volumes:` plus `initContainers:` for a workload with neither; same dict as plane.s3CAInitContainerItem. */}}
+{{- define "plane.s3CAPodSpec" -}}
+{{- if include "plane.s3CAEnabled" .root -}}
+volumes:
+  {{- include "plane.s3CAVolumeItems" .root | nindent 2 }}
+initContainers:
+  {{- include "plane.s3CAInitContainerItem" . | nindent 2 }}
+{{- end }}
+{{- end -}}
+
+{{/* Main-container custom CA mounts, as list items. Call with the root context. */}}
+{{- define "plane.s3CAVolumeMountItems" -}}
+{{- if include "plane.s3CAEnabled" . -}}
+{{ include "plane.s3CASecretMountItem" . }}
+- name: plane-ca-bundle
+  mountPath: /plane-ca
+  readOnly: true
+{{- end }}
+{{- end -}}
+
+{{/* Just the CA secrets mount, as one list item. Call with the root context. */}}
+{{- define "plane.s3CASecretMountItem" -}}
+{{- if include "plane.s3CAEnabled" . -}}
+- name: s3-custom-ca
+  mountPath: /s3-custom-ca
+  readOnly: true
+{{- end }}
+{{- end -}}
+
+{{/* `volumeMounts:` for a main container with no other mounts; caller indents it. */}}
 {{- define "plane.s3CAVolumeMounts" -}}
 {{- if include "plane.s3CAEnabled" . -}}
 volumeMounts:
-  - name: s3-custom-ca
-    mountPath: /s3-custom-ca
-    readOnly: true
+  {{- include "plane.s3CAVolumeMountItems" . | nindent 2 }}
 {{- end }}
 {{- end -}}
 
 {{/*
-Render the shell init script that installs custom CA certificates.
-Output is raw shell; caller embeds it inside the command block.
-
-The trust store differs by image variant and cannot be known when the chart
-renders: the standard images are Alpine/Debian (update-ca-certificates,
-anchors in /usr/local/share/ca-certificates, bundle at
-/etc/ssl/certs/ca-certificates.crt) and the FIPS images are UBI
-(update-ca-trust, anchors in /etc/pki/ca-trust/source/anchors, bundle at
-/etc/pki/tls/certs/ca-bundle.crt). So the tool is detected at runtime and the
-SSL_* variables are exported here, overriding the pod spec's Alpine/Debian
-defaults from plane.s3CAEnvVars -- an export in this shell survives the exec
-that follows.
-
-The system trust store is tried first, and needs root. A non-root container
-(securityContext.enabled) can't write it, so plane_build_ca_bundle combines the
-image's bundle with the supplied certificates in a directory of its own, which
-needs no chart setting: /tmp is world-writable in these images, and if
-readOnlyRootFilesystem was added to containerSecurityContext, /dev/shm still is.
-
-Nothing below may fail the container. The caller runs under `set -e`, and a
-trust-store problem must not stop the service from starting; when neither of
-those works the pod-spec defaults are unset rather than left pointing at a
-bundle this image does not have, because a non-existent SSL_CERT_FILE breaks
-every outbound TLS call instead of just the private-CA ones.
+The init script (POSIX sh, any image, any UID). Files are parsed with python3/node/openssl: DER is
+converted, and malformed PEM is dropped so it cannot make OpenSSL reject the whole bundle.
 */}}
-{{- define "plane.s3CAInitScript" -}}
-{{- if include "plane.s3CAEnabled" . -}}
-plane_copy_ca_anchors() {
-  # Debian's update-ca-certificates reads only anchors whose name ends in .crt,
-  # and the Secret key supplies that name, so normalise rather than trust it.
-  for _plane_src in /s3-custom-ca/*; do
-    [ -f "$_plane_src" ] || continue
-    _plane_dst=${_plane_src##*/}
-    case "$_plane_dst" in *.crt) ;; *) _plane_dst="$_plane_dst.crt" ;; esac
-    cp "$_plane_src" "$1/$_plane_dst" 2>/dev/null || return 1
-  done
-  return 0
-}
-
-plane_install_custom_ca() {
-  if [ ! -d /s3-custom-ca ] || [ -z "$(ls -A /s3-custom-ca 2>/dev/null)" ]; then
-    echo "plane: no custom CA certificates supplied, skipping"
-    return 1
-  fi
-
-  if command -v update-ca-trust >/dev/null 2>&1; then
-    _plane_anchors=/etc/pki/ca-trust/source/anchors
-    _plane_bundle=/etc/pki/tls/certs/ca-bundle.crt
-    mkdir -p "$_plane_anchors" 2>/dev/null \
-      && plane_copy_ca_anchors "$_plane_anchors" \
-      && update-ca-trust extract >/dev/null 2>&1 \
-      || return 1
-  elif command -v update-ca-certificates >/dev/null 2>&1; then
-    _plane_anchors=/usr/local/share/ca-certificates
-    _plane_bundle=/etc/ssl/certs/ca-certificates.crt
-    mkdir -p "$_plane_anchors" 2>/dev/null \
-      && plane_copy_ca_anchors "$_plane_anchors" \
-      && update-ca-certificates >/dev/null 2>&1 \
-      || return 1
-  else
-    echo "plane: no CA trust tool found in this image" >&2
-    return 1
-  fi
-
-  [ -f "$_plane_bundle" ] || return 1
-
-  # Both tools exit 0 when they ignore an input file, so a zero exit and an
-  # existing bundle are not evidence the certificate is trusted. Confirm one of
-  # the supplied certificates is in the output before exporting anything.
-  _plane_probe=$(cat /s3-custom-ca/* 2>/dev/null | grep -m1 -A1 'BEGIN CERTIFICATE' | tail -1)
-  if [ -n "$_plane_probe" ] && ! grep -qF "$_plane_probe" "$_plane_bundle" 2>/dev/null; then
-    echo "plane: supplied CA certificates were not picked up by the trust store" >&2
-    return 1
-  fi
-
-  export SSL_CERT_FILE="$_plane_bundle"
-  export SSL_CERT_DIR="${_plane_bundle%/*}"
-  export REQUESTS_CA_BUNDLE="$_plane_bundle"
-  export CURL_CA_BUNDLE="$_plane_bundle"
-  echo "plane: custom CA certificates installed ($_plane_bundle)"
-  return 0
-}
-
-plane_build_ca_bundle() {
-  [ -n "$(ls -A /s3-custom-ca 2>/dev/null)" ] || return 1
-
-  _plane_system=
-  for _plane_candidate in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/cert.pem; do
-    if [ -r "$_plane_candidate" ] && [ -s "$_plane_candidate" ]; then
-      _plane_system=$_plane_candidate
-      break
-    fi
-  done
-  if [ -z "$_plane_system" ]; then
-    echo "plane: no system CA bundle found to combine the custom CA certificates with" >&2
-    return 1
-  fi
-
-  # A directory of its own, never the shared one: SSL_CERT_DIR is a trust root,
-  # and anyone who can write to it could add a CA. The echos are there because a
-  # certificate file with no final newline would otherwise run into the next one
-  # and make the whole bundle unreadable. /dev/shm outlives a container restart,
-  # so clear the last run's bundle or a crash loop would slowly fill it.
-  _plane_dir=
-  for _plane_base in "${TMPDIR:-/tmp}" /dev/shm; do
-    rm -rf "$_plane_base"/plane-ca.* 2>/dev/null
-    _plane_dir=$(mktemp -d "$_plane_base/plane-ca.XXXXXX" 2>/dev/null) || { _plane_dir=; continue; }
-    if {
-      cat "$_plane_system" && echo
-      for _plane_src in /s3-custom-ca/*; do
-        [ -f "$_plane_src" ] || continue
-        cat "$_plane_src" && echo
-      done
-    } > "$_plane_dir/ca-bundle.crt" 2>/dev/null; then
-      break
-    fi
-    rm -rf "$_plane_dir"
-    _plane_dir=
-  done
-  if [ -z "$_plane_dir" ]; then
-    echo "plane: no writable directory for a custom CA bundle" >&2
-    return 1
-  fi
-  _plane_bundle="$_plane_dir/ca-bundle.crt"
-
-  # As for the system store, confirm the result before exporting it. It matters
-  # more here: a malformed certificate in a bundle clients are pointed at fails
-  # all their TLS, public hosts included, where the warning below fails only the
-  # private ones. So every file has to be in there, and the whole bundle has to
-  # load the way a client loads it.
-  for _plane_src in /s3-custom-ca/*; do
-    [ -f "$_plane_src" ] || continue
-    _plane_probe=$(grep -m1 -A1 'BEGIN CERTIFICATE' "$_plane_src" 2>/dev/null | tail -1)
-    if [ -z "$_plane_probe" ] || ! grep -qF "$_plane_probe" "$_plane_bundle" 2>/dev/null; then
-      echo "plane: $_plane_src is not in the custom CA bundle; is it a PEM certificate?" >&2
-      rm -rf "$_plane_dir"
-      return 1
-    fi
-  done
-  if command -v python3 >/dev/null 2>&1 \
-    && ! python3 -I -c 'import ssl, sys; ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_verify_locations(cafile=sys.argv[1])' "$_plane_bundle" 2>/dev/null; then
-    echo "plane: the custom CA bundle did not load; is every supplied file a valid PEM certificate?" >&2
-    rm -rf "$_plane_dir"
-    return 1
-  fi
-
-  # Started as root, the entrypoint goes on to drop to the plane user.
-  chmod 755 "$_plane_dir"
-  chmod 644 "$_plane_bundle"
-
-  # OpenSSL takes SSL_CERT_FILE and SSL_CERT_DIR together, so a directory with no
-  # hashed certificates in it is fine: everything trusted is in the file.
-  # AWS_CA_BUNDLE too: the app ConfigMap sets it to the system bundle, and botocore
-  # prefers it to REQUESTS_CA_BUNDLE. The system store path updates that file in place.
-  export SSL_CERT_FILE="$_plane_bundle"
-  export SSL_CERT_DIR="$_plane_dir"
-  export REQUESTS_CA_BUNDLE="$_plane_bundle"
-  export CURL_CA_BUNDLE="$_plane_bundle"
-  export AWS_CA_BUNDLE="$_plane_bundle"
-  echo "plane: custom CA certificates installed ($_plane_bundle, with $_plane_system; the system trust store could not be updated)"
-  return 0
-}
-
-if plane_install_custom_ca; then
-  :
-elif plane_build_ca_bundle; then
-  :
-else
-  echo "plane: WARNING custom CA certificates were not installed; falling back to this image's own trust store" >&2
-  unset SSL_CERT_FILE SSL_CERT_DIR REQUESTS_CA_BUNDLE CURL_CA_BUNDLE
+{{- define "plane.s3CABundleScript" -}}
+umask 022
+out=/plane-ca/ca-bundle.crt
+custom=/plane-ca/custom-ca.crt
+if ! : > "$custom"; then
+  echo "plane: ERROR cannot write to /plane-ca" >&2
+  exit 1
 fi
-{{- end }}
+# Prints the certificates in file $1 as PEM, or fails when it holds none that parse.
+plane_cert_pem() {
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import re, ssl, sys
+d = open(sys.argv[1], "rb").read()
+b = re.findall(rb"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", d, re.S)
+if b:
+    pem = b"\n".join(b).decode("ascii")
+    ssl.create_default_context(cadata=pem)
+else:
+    ssl.create_default_context(cadata=d)
+    pem = ssl.DER_cert_to_PEM_cert(d)
+print(pem.strip())
+' "$1"
+  elif command -v node >/dev/null 2>&1; then
+    node -e '
+const { X509Certificate } = require("crypto");
+const d = require("fs").readFileSync(process.argv[1]);
+const b = d.toString("latin1").match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g);
+console.log((b || [d]).map((c) => new X509Certificate(c).toString().trim()).join("\n"));
+' "$1"
+  elif command -v openssl >/dev/null 2>&1; then
+    if grep -q -e "-----BEGIN CERTIFICATE-----" "$1"; then
+      openssl x509 -in "$1" -noout && sed -n "/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/p" "$1"
+    else
+      openssl x509 -inform DER -in "$1"
+    fi
+  else
+    grep -q -e "-----BEGIN CERTIFICATE-----" "$1" && sed -n "/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/p" "$1"
+  fi
+}
+n=0
+for f in /s3-custom-ca/*; do
+  [ -f "$f" ] || continue
+  if pem=$(plane_cert_pem "$f" 2>/dev/null) && [ -n "$pem" ]; then
+    printf '%s\n' "$pem" >> "$custom" || exit 1
+    n=$((n + 1))
+  else
+    echo "plane: WARNING ${f##*/} is not a certificate (PEM or DER); skipped" >&2
+  fi
+done
+if [ "$n" -eq 0 ]; then
+  echo "plane: WARNING no usable custom CA certificate was supplied; this service trusts only its image's own CAs" >&2
+fi
+sys=
+for c in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/cert.pem; do
+  if [ -s "$c" ]; then
+    sys=$c
+    break
+  fi
+done
+if [ -z "$sys" ]; then
+  echo "plane: WARNING no system CA bundle in this image; trusting only the supplied CA certificates" >&2
+fi
+if ! { if [ -n "$sys" ]; then cat "$sys" && echo; fi; cat "$custom"; } > "$out.tmp" || ! mv "$out.tmp" "$out"; then
+  echo "plane: ERROR cannot write $out" >&2
+  exit 1
+fi
+echo "plane: CA bundle ready at $out (${sys:-no system bundle} + $n custom certificate file(s))"
 {{- end -}}
 
 {{/*
-Render the SSL/TLS env vars needed when custom CA certs are installed.
-Caller must nindent to the correct depth.
-
-These are the Alpine/Debian paths, i.e. correct for the standard images only.
-They are a starting value, not the final word: plane.s3CAInitScript runs in
-every container that gets these and either re-exports them with the path of the
-bundle it ended up with, or unsets them. Every workload that
-includes this helper also includes that one -- keep it that way.
+Env pointing OpenSSL/Go, requests, curl, boto3, grpcio and Node (custom CAs only) at /plane-ca.
+Caller nindents it to the env list.
 */}}
 {{- define "plane.s3CAEnvVars" -}}
 {{- if include "plane.s3CAEnabled" . -}}
 - name: SSL_CERT_FILE
-  value: "/etc/ssl/certs/ca-certificates.crt"
-- name: SSL_CERT_DIR
-  value: "/etc/ssl/certs"
+  value: "/plane-ca/ca-bundle.crt"
 - name: REQUESTS_CA_BUNDLE
-  value: "/etc/ssl/certs/ca-certificates.crt"
+  value: "/plane-ca/ca-bundle.crt"
 - name: CURL_CA_BUNDLE
-  value: "/etc/ssl/certs/ca-certificates.crt"
+  value: "/plane-ca/ca-bundle.crt"
+- name: AWS_CA_BUNDLE
+  value: "/plane-ca/ca-bundle.crt"
+- name: GRPC_DEFAULT_SSL_ROOTS_FILE_PATH
+  value: "/plane-ca/ca-bundle.crt"
+- name: NODE_EXTRA_CA_CERTS
+  value: "/plane-ca/custom-ca.crt"
 {{- end }}
 {{- end -}}
+
+{{/* argus is distroless (no init container); Go adds every PEM file in SSL_CERT_DIR to its roots. */}}
+{{- define "plane.s3CAGoEnvVars" -}}
+{{- if include "plane.s3CAEnabled" . -}}
+- name: SSL_CERT_DIR
+  value: "/s3-custom-ca"
+{{- end }}
+{{- end -}}
+
 
 {{/*
 Render the volumes block for Node.js services that use the init container CA pattern.
@@ -568,29 +572,6 @@ volumeMounts:
     mountPath: /ca-bundle
     readOnly: true
 {{- end }}
-{{- end -}}
-
-{{/*
-Render a container's command for an image entrypoint that doesn't run plane.s3CAInitScript
-itself. With a custom CA it installs the certificates, then execs the entrypoint; without
-one it's the entrypoint alone, so these workloads render as they always did.
-Call with (dict "ctx" . "entrypoint" "./bin/docker-entrypoint-x.sh").
-Caller must nindent to the correct depth.
-*/}}
-{{- define "plane.s3CACommand" -}}
-{{- if include "plane.s3CAEnabled" .ctx -}}
-command:
-  - /bin/bash
-  - -c
-  - |
-    set -e
-    {{- include "plane.s3CAInitScript" .ctx | nindent 4 }}
-
-    exec {{ .entrypoint }}
-{{- else -}}
-command:
-  - {{ .entrypoint }}
-{{- end -}}
 {{- end -}}
 
 {{/*
@@ -1524,11 +1505,18 @@ referencing a Secret that nothing creates is the bug this helper exists to stop.
   {{- end -}}
 {{- end -}}
 
+{{/* "true" when the chart renders OpenShift Routes (same guard as templates/ingress-openshift.yaml). */}}
+{{- define "plane.openshiftRoutes" -}}
+  {{- if and .Values.ingress.enabled (eq (include "plane.ingressController" .) "openshift") .Values.license.licenseDomain -}}
+    true
+  {{- end -}}
+{{- end -}}
+
 {{/*
 Returns "true" when users reach Plane over https://, whoever terminates it.
 
-That is either a chart-managed certificate, or ssl.externalTermination for TLS
-handled in front of Plane -- a cloud load balancer, Cloudflare, a service mesh,
+That is either a chart-managed certificate, the chart's OpenShift Routes (always
+TLS), or ssl.externalTermination for TLS handled in front of Plane -- a cloud load balancer, Cloudflare, a service mesh,
 or a Traefik entrypoint with its own certificate (`websecure.http.tls=true`).
 The chart owns no Secret in that second case, so this must NOT be used to emit a
 `tls:` block; use plane.chartManagedCert for that.
@@ -1545,7 +1533,7 @@ opposite entrypoints from the same value, so the entrypoint derives from
 plane.chartManagedCert instead and ingress.traefik.entryPoints overrides it.
 */}}
 {{- define "plane.tlsEnabled" -}}
-  {{- if or (eq (include "plane.chartManagedCert" .) "true") .Values.ssl.externalTermination -}}
+  {{- if or (eq (include "plane.chartManagedCert" .) "true") .Values.ssl.externalTermination (eq (include "plane.openshiftRoutes" .) "true") -}}
     true
   {{- end -}}
 {{- end -}}
@@ -1664,63 +1652,4 @@ unless OPENSEARCH_ENABLED is exactly "1" (the only value the api treats as on).
     {{- end -}}
   {{- end -}}
   {{- if $on -}}true{{- end -}}
-{{- end -}}
-
-{{/*
-Refuse to deploy a 4.x broker under an application build whose amqplib cannot
-reach it. RabbitMQ >= 4.1 rejects any connection negotiating a frame_max below
-8192 and amqplib defaulted to 4096 until 0.10.6, so an older Plane build loses
-its silo/live consumers the moment the broker moves -- while every pod still
-reports Ready. Measured on 4.2.9 and 4.3.5.
-
-Only fires when this chart manages the broker, the pinned tag is 4.1 or newer
-(a bare major tag like "4" counts: it tracks the newest 4.x), and
-planeVersion is an exact release. Branch, preview and prerelease tags are
-allowed through: they are unresolvable here and blocking them would be wrong
-more often than right. Set the floor to "" to bypass.
-*/}}
-{{- define "plane.validateBrokerClientCompat" -}}
-{{- $rmq := .rabbitmq -}}
-{{- $floor := $rmq.minPlaneVersion | default "" -}}
-{{- if $floor -}}
-  {{- if not (regexMatch "^v?[0-9]+(\\.[0-9]+){0,2}$" $floor) -}}
-    {{- fail (printf "\n\nrabbitmq.minPlaneVersion must be a version like \"3.2.0\", or \"\" to disable\nthe check. Got %q, which cannot be compared and would break every render.\n" $floor) -}}
-  {{- end -}}
-  {{- $tag := splitList ":" ($rmq.image | default "") | last -}}
-  {{- $ver := regexFind "^[0-9]+(\\.[0-9]+)*" $tag -}}
-  {{- $enforcesFrameMax := false -}}
-  {{- if $ver -}}
-    {{- $parts := splitList "." $ver -}}
-    {{- if eq (len $parts) 1 -}}
-      {{- $enforcesFrameMax = ge (atoi $ver) 4 -}}
-    {{- else -}}
-      {{- $p := concat $parts (list "0" "0") -}}
-      {{- $enforcesFrameMax = semverCompare ">= 4.1.0" (printf "%s.%s.%s" (index $p 0) (index $p 1) (index $p 2)) -}}
-    {{- end -}}
-  {{- end -}}
-  {{- if $enforcesFrameMax -}}
-    {{- $pv := trimPrefix "v" (.planeVersion | default "") -}}
-    {{- if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+$" $pv -}}
-      {{- if not (semverCompare (printf ">= %s" $floor) $pv) -}}
-        {{- $msg := list
-            (printf "RabbitMQ %s requires Plane >= %s, but planeVersion is %s." $tag $floor $pv)
-            ""
-            "RabbitMQ 4.1+ rejects connections negotiating frame_max below 8192, and the"
-            "amqplib client in that Plane build still negotiates 4096. Moving the broker"
-            "without moving the application drops the plane-exports, silo-api and"
-            "silo-integrations consumers to zero -- integrations, imports and exports"
-            "stop, while every pod continues to report Ready."
-            ""
-            "Pick one:"
-            (printf "  1. Set planeVersion to %s or newer (upgrade both together)." $floor)
-            "  2. Keep the broker on 3.13 for now: pin the rabbitmq image to"
-            "     rabbitmq:3.13.6-management-alpine, upgrade planeVersion later,"
-            "     then remove the pin."
-            "  3. Bypass this check: set rabbitmq.minPlaneVersion to an empty string."
-            | join "\n" -}}
-        {{- fail (printf "\n\n%s\n" $msg) -}}
-      {{- end -}}
-    {{- end -}}
-  {{- end -}}
-{{- end -}}
 {{- end -}}

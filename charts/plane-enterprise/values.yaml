@@ -1,4 +1,4 @@
-planeVersion: v4.2.0
+planeVersion: v4.1.4
 
 dockerRegistry:
   enabled: false
@@ -19,13 +19,9 @@ airgapped:
   s3SecretName: ""
   s3SecretKey: ""
 
-# Private/internal CA certificates to trust for outbound TLS (S3, Git, IdP, ...).
-# Works with or without airgapped mode. Each cert is also mounted at /s3-custom-ca/<key>.
-# Python workloads add them to the image's system trust store when they can. Non-root
-# (securityContext.enabled) they can't, so they write a bundle of the image's CAs plus
-# these to /tmp, or /dev/shm if /tmp is read-only, and point the TLS variables at it.
-# "WARNING custom CA certificates were not installed" in a pod's log means neither
-# worked, for example a file that isn't a PEM certificate, and these CAs aren't trusted.
+# Private CA certs to trust for outbound TLS (S3, LLM gateway, SMTP, ...), in any posture
+# (root, non-root, OpenShift, FIPS). Also mounted at /s3-custom-ca/<key>.
+# See "Custom CA Certificates" in the README.
 customCA:
   # List of Secrets holding CA certs, e.g. [{name: corp-ca, key: ca.crt}].
   s3Secrets: []
@@ -137,9 +133,8 @@ ssl:
 # When enabled, applies a hardened pod- and container-level securityContext to
 # all first-party Plane workloads: api, web, space, admin, live, worker,
 # beat-worker, automation-consumer, outbox-poller, silo, iframely,
-# runner, argus, pi-api/beat/worker, and the migration Jobs (including their busybox
-# init containers). Plane's images run fine as non-root, so these defaults
-# satisfy the PSA "restricted" profile.
+# runner, argus, pi-api/beat/worker, the migration Jobs, and the bundled drawio.
+# Init containers get the same context. These defaults satisfy PSA "restricted".
 #
 # ------------------------------------------------------------------
 # WHICH RECIPE DO I WANT?
@@ -168,6 +163,10 @@ ssl:
 #          fsGroup: 10001
 #        containerSecurityContext:
 #          runAsUser: 10001
+#
+#    web, admin, pi-beat and drawio (and FIPS web/admin under recipe 2) then also get
+#    `supplementalGroups: [0]`, since their images write only as their own UID or group 0.
+#    Setting podSecurityContext.supplementalGroups yourself (even []) turns that off.
 #
 # 4) OpenShift, or any platform that ASSIGNS the UID for you.
 #    Set the three id fields to `null`. A null in your values file removes the
@@ -208,6 +207,9 @@ ssl:
 #   - The email service's UID only. Its image's app-user is uid 100 and owns
 #     /opt/email, so it keeps its own `services.email_service.runAsUser`; it
 #     still takes runAsNonRoot / capabilities / seccomp from the block below.
+#     (The FIPS image's app-user is 999, but 100 works there too.)
+#   - readOnlyRootFilesystem: several images write to their own filesystem and the
+#     chart mounts no writable volumes over those paths, so they would not start.
 #
 # Mirrors the kustomize `nonroot-security-context` component (and, for recipe 4,
 # `openshift-security-context`).
@@ -258,7 +260,8 @@ fips:
   # Appended to every default makeplane/*-commercial repo when enabled. An explicit
   # services.<svc>.image override is used as-is and never gets this suffix.
   imageSuffix: "-fips"
-  # Renders PLANE_REQUIRE_FIPS=1 into the shared app env.
+  # Renders PLANE_REQUIRE_FIPS=1 into the shared app env and the Plane AI (pi)
+  # env, so every FIPS image refuses to start on a host without fips=1.
   requireFips: true
   # Merged into every workload's nodeSelector/tolerations, including migrator and
   # other one-shot Jobs, when enabled is true (ignored otherwise). A conflicting
@@ -298,17 +301,7 @@ services:
 
   rabbitmq:
     local_setup: true
-    image: rabbitmq:4.2.9-management-alpine
-    # Lowest planeVersion whose amqplib can reach a broker that enforces the
-    # frame_max floor. RabbitMQ 4.1+ rejects a negotiated frame_max below 8192 and
-    # amqplib sent 4096 until 0.10.6, so an older app silently loses its silo/live
-    # consumers when the broker moves. Rendering fails with an explanation instead.
-    # 4.2.0 is the first release whose images carry amqplib 0.10.9; v4.1.0 and
-    # earlier still pin 0.10.5. Only brokers tagged 4.1 or newer are gated -- the
-    # minimum arrived in 4.1.0, so 4.0.x is unaffected -- and only exact app
-    # releases are compared, so branch, preview and rc tags pass through.
-    # Set to '' to disable the check.
-    minPlaneVersion: 4.2.0
+    image: rabbitmq:3.13.6-management-alpine
     servicePort: 5672
     managementPort: 15672
     volumeSize: 100Mi
@@ -353,7 +346,7 @@ services:
     # pgsty/silo is pgsty/minio renamed: same S3 API, MINIO_* env vars and on-disk format.
     image: docker.io/pgsty/silo:RELEASE.2026-09-16T00-00-00Z
     image_mc: docker.io/pgsty/mc:RELEASE.2026-09-16T00-00-00Z
-    init_image: busybox
+    init_image: busybox:1.38.0
     volumeSize: 3Gi
     pullPolicy: IfNotPresent
     root_user: admin
@@ -506,7 +499,7 @@ services:
     # Image for the prepare-ca-bundle init container (rendered only when a custom
     # S3 CA is configured). Must be BusyBox-compatible: the script needs /bin/sh,
     # ls, cat and touch.
-    init_image: busybox
+    init_image: busybox:1.38.0
     pullPolicy: Always
     assign_cluster_ip: false
     nodeSelector: {}
@@ -641,7 +634,7 @@ services:
     # Image for the wait-for-rabbitmq and prepare-ca-bundle init containers.
     # Must be BusyBox-compatible: the scripts need /bin/sh, grep, nslookup,
     # sleep, ls, cat and touch.
-    init_image: busybox
+    init_image: busybox:1.38.0
     pullPolicy: Always
     assign_cluster_ip: false
     nodeSelector: {}
@@ -972,10 +965,6 @@ services:
     cpuRequest: 100m
     image: makeplane/plane-mcp-server:v0.3.7
     pullPolicy: Always
-    # Only with a custom CA (customCA): the CA has to be installed before the server starts,
-    # so the chart runs this instead of the image's own command. Change it if your image
-    # starts differently.
-    entrypoint: 'python -m plane_mcp http'
     assign_cluster_ip: false
     path_prefix: '/mcp'
     plane_base_url: ''
