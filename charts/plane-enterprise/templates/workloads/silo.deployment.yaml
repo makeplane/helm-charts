@@ -53,7 +53,7 @@ spec:
       {{- end }}
       initContainers:
       - name: wait-for-rabbitmq
-        image: {{ .Values.services.silo.init_image | default "busybox:1.38.0" }}
+        image: {{ include "plane.imageRef" (dict "image" .Values.services.silo.init_image "default" "busybox:1.38.0" "key" "services.silo.init_image" "root" $) }}
         imagePullPolicy: IfNotPresent
         {{- include "plane.containerSecurityContext" . }}
         command:
@@ -77,7 +77,7 @@ spec:
               optional: false
       {{- if include "plane.s3CAEnabled" . }}
       - name: prepare-ca-bundle
-        image: {{ .Values.services.silo.init_image | default "busybox:1.38.0" }}
+        image: {{ include "plane.imageRef" (dict "image" .Values.services.silo.init_image "default" "busybox:1.38.0" "key" "services.silo.init_image" "root" $) }}
         imagePullPolicy: IfNotPresent
         {{- include "plane.containerSecurityContext" . }}
         command:

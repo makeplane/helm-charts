@@ -239,24 +239,87 @@ of the local_setup flag's value.
 {{- end -}}
 
 {{/*
-Resolve a workload container's `repo:tag` for every `makeplane/*-commercial`
-image. When fips.enabled and the repo still equals its chart-shipped default
-(i.e. services.<svc>.image was never pointed at something else), fips.imageSuffix
-is appended to it -- so a FIPS install never silently runs a non-FIPS image on a
-workload nobody remembered to override. An explicit custom image is used exactly
-as given, with no suffix, same as today.
-
-Call with a dict carrying the service's image value, its chart default repo, and
-the root context, e.g.:
+A `makeplane/*-commercial` image, tagged planeVersion. fips.enabled adds fips.imageSuffix
+only while the image is still the chart default; see plane.imageRef for the rest.
   {{ include "plane.image" (dict "image" .Values.services.api.image "default" "makeplane/backend-commercial" "root" $) }}
 */}}
 {{- define "plane.image" -}}
-{{- $repo := .image | default .default -}}
+{{- include "plane.imageRef" (dict "image" .image "default" .default "tag" (toString .root.Values.planeVersion) "fips" true "root" .root) -}}
+{{- end -}}
+
+{{/*
+Split "[registry/]repo[:tag][@digest]" into JSON {repo, tag, digest}; repo keeps any registry.
+*/}}
+{{- define "plane.imageParse" -}}
+{{- $s := toString . -}}
+{{- $digest := "" -}}
+{{- if contains "@" $s -}}
+{{- $digest = splitList "@" $s | rest | join "@" -}}
+{{- $s = splitList "@" $s | first -}}
+{{- end -}}
+{{- $segs := splitList "/" $s -}}
+{{- $last := last $segs -}}
+{{- $tag := "" -}}
+{{- if contains ":" $last -}}
+{{- $tag = splitList ":" $last | rest | join ":" -}}
+{{- $s = append (initial $segs) (splitList ":" $last | first) | join "/" -}}
+{{- end -}}
+{{- dict "repo" $s "tag" $tag "digest" $digest | toJson -}}
+{{- end -}}
+
+{{/*
+Image reference from a string or a {registry, repository, tag, digest} block (.image), falling
+back to .default and .tag. global.imageRegistry replaces Docker Hub unless the block sets a registry.
+*/}}
+{{- define "plane.imageRef" -}}
+{{- $img := .image -}}
+{{- $key := .key | default "image" -}}
+{{- $def := fromJson (include "plane.imageParse" (.default | default "")) -}}
+{{- $repo := "" -}}{{- $tag := "" -}}{{- $digest := "" -}}{{- $pinned := false -}}
+{{- if kindIs "map" $img -}}
+{{- $reg := $img.registry | default "" | toString | trimSuffix "/" -}}
+{{- $repo = $img.repository | default "" | toString -}}
+{{- $tag = $img.tag | default "" | toString -}}
+{{- $digest = $img.digest | default "" | toString -}}
+{{- if not $repo -}}
+{{- if not $def.repo -}}
+{{- fail (printf "%s: an image block needs repository (and tag or digest)." $key) -}}
+{{- end -}}
+{{- $repo = $def.repo -}}
+{{- end -}}
+{{- if $reg -}}
+{{- $repo = printf "%s/%s" $reg $repo -}}
+{{- $pinned = true -}}
+{{- end -}}
+{{- if and (not $tag) (not $digest) (not .tag) -}}
+{{- if not $def.tag -}}
+{{- fail (printf "%s: an image block needs tag or digest." $key) -}}
+{{- end -}}
+{{- $tag = $def.tag -}}
+{{- end -}}
+{{- else -}}
+{{- $p := fromJson (include "plane.imageParse" ($img | default .default | default "")) -}}
+{{- $repo = $p.repo -}}{{- $tag = $p.tag -}}{{- $digest = $p.digest -}}
+{{- end -}}
+{{- $tag = $tag | default .tag | default "" -}}
 {{- $fips := .root.Values.fips | default dict -}}
-{{- if and $fips.enabled (eq $repo .default) -}}
+{{- if and .fips $fips.enabled (eq $repo (.default | default "")) -}}
 {{- $repo = printf "%s%s" $repo ($fips.imageSuffix | default "-fips") -}}
 {{- end -}}
-{{- printf "%s:%s" $repo .root.Values.planeVersion -}}
+{{- $mirror := (.root.Values.global | default dict).imageRegistry | default "" | toString | trimSuffix "/" -}}
+{{- if and $mirror (not $pinned) $repo -}}
+{{- $segs := splitList "/" $repo -}}
+{{- $first := first $segs -}}
+{{- $hasReg := and (gt (len $segs) 1) (or (contains "." $first) (contains ":" $first) (eq $first "localhost")) -}}
+{{- if or (not $hasReg) (has $first (list "docker.io" "index.docker.io" "registry-1.docker.io")) -}}
+{{- $path := ternary (rest $segs) $segs $hasReg -}}
+{{- if eq (len $path) 1 -}}
+{{- $path = prepend $path "library" -}}
+{{- end -}}
+{{- $repo = printf "%s/%s" $mirror (join "/" $path) -}}
+{{- end -}}
+{{- end -}}
+{{- $repo -}}{{- if $tag -}}:{{ $tag }}{{- end -}}{{- if $digest -}}@{{ $digest }}{{- end -}}
 {{- end -}}
 
 {{/*
