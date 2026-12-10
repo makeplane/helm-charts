@@ -1615,7 +1615,14 @@ more often than right. Set the floor to "" to bypass.
   {{- if not (regexMatch "^v?[0-9]+(\\.[0-9]+){0,2}$" $floor) -}}
     {{- fail (printf "\n\nrabbitmq.minPlaneVersion must be a version like \"3.2.0\", or \"\" to disable\nthe check. Got %q, which cannot be compared and would break every render.\n" $floor) -}}
   {{- end -}}
-  {{- $tag := splitList ":" ($rmq.image | default "") | last -}}
+  {{- /* The tag from either image form, without a digest; a digest-only image is not compared. */ -}}
+  {{- $img := $rmq.image | default "" -}}
+  {{- $tag := "" -}}
+  {{- if kindIs "map" $img -}}
+    {{- $tag = $img.tag | default "" | toString -}}
+  {{- else -}}
+    {{- $tag = (fromJson (include "plane.imageParse" $img)).tag -}}
+  {{- end -}}
   {{- $ver := regexFind "^[0-9]+(\\.[0-9]+)*" $tag -}}
   {{- $enforcesFrameMax := false -}}
   {{- if $ver -}}
