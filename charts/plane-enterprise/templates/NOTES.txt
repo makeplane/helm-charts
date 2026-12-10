@@ -1,8 +1,8 @@
 Plane Enterprise {{ .Chart.Version }} — release {{ .Release.Name }} in namespace {{ .Release.Namespace }}
 
   App version:  {{ .Values.planeVersion }}
-  URL:          {{ if or .Values.ssl.tls_secret_name (and .Values.ssl.createIssuer .Values.ssl.generateCerts) }}https{{ else }}http{{ end }}://{{ .Values.license.licenseDomain }}
-  Admin setup:  {{ if or .Values.ssl.tls_secret_name (and .Values.ssl.createIssuer .Values.ssl.generateCerts) }}https{{ else }}http{{ end }}://{{ .Values.license.licenseDomain }}/god-mode/
+  URL:          {{ if eq (include "plane.tlsEnabled" .) "true" }}https{{ else }}http{{ end }}://{{ .Values.license.licenseDomain }}
+  Admin setup:  {{ if eq (include "plane.tlsEnabled" .) "true" }}https{{ else }}http{{ end }}://{{ .Values.license.licenseDomain }}/god-mode/
 
 {{- $warnings := list }}
 
@@ -206,6 +206,25 @@ as "sign with SigV4".
      which is exactly when the leftover is fatal rather than cosmetic. */}}
 {{- if and (not .Values.services.minio.local_setup) (ne (.Values.env.storage_provider | default "S3" | upper) "GCS") (not .Values.env.aws_access_key) (empty .Values.external_secrets.doc_store_existingSecret) }}
 {{- $warnings = append $warnings (printf "Storage is keyless (no access key), which relies on AWS_ACCESS_KEY_ID being ABSENT.\n    If this release EVER ran with services.minio.local_setup=true, its MinIO root\n    credentials are still in %s-doc-store-secrets: Helm cannot remove a key it no longer\n    renders, and a present access key is found first in boto3's chain, so every S3 call\n    fails with InvalidClientTokenId while the config looks correct. Once:\n      kubectl delete secret %s-doc-store-secrets -n %s && helm upgrade ...\n      kubectl rollout restart deploy -n %s -l app.kubernetes.io/instance=%s\n    The restart matters — envFrom is read once at container start. Fresh installs and\n    releases already on chart 3.6.0+ are unaffected." .Release.Name .Release.Name .Release.Namespace .Release.Namespace .Release.Name) }}
+{{- end }}
+
+{{- /* restricted-v2 rejects pinned IDs outside the namespace range. Warn, don't fail: nonroot-v2/anyuid allow them. */}}
+{{- if eq (include "plane.openshiftRoutes" .) "true" }}
+{{- $pinned := list }}
+{{- if .Values.securityContext.enabled }}
+{{- $pod := .Values.securityContext.podSecurityContext | default dict }}
+{{- $ctr := .Values.securityContext.containerSecurityContext | default dict }}
+{{- range $k := list "runAsUser" "runAsGroup" "fsGroup" }}
+{{- if not (kindIs "invalid" (index $pod $k)) }}{{ $pinned = append $pinned (printf "securityContext.podSecurityContext.%s=%v" $k (index $pod $k)) }}{{ end }}
+{{- end }}
+{{- if not (kindIs "invalid" $ctr.runAsUser) }}{{ $pinned = append $pinned (printf "securityContext.containerSecurityContext.runAsUser=%v" $ctr.runAsUser) }}{{ end }}
+{{- end }}
+{{- if and .Values.services.email_service.enabled (not (kindIs "invalid" .Values.services.email_service.runAsUser)) }}
+{{- $pinned = append $pinned (printf "services.email_service.runAsUser=%v" .Values.services.email_service.runAsUser) }}
+{{- end }}
+{{- if $pinned }}
+{{- $warnings = append $warnings (printf "ingress.controller is openshift, but these values pin a user or group ID:\n      %s\n    OpenShift's restricted-v2 SCC rejects pods that request an ID outside the namespace's\n    range, so those pods will not be admitted. Set them to null (see\n    examples/values-openshift.yaml), or grant the ServiceAccount an SCC that allows\n    them, e.g. nonroot-v2." (join "\n      " $pinned)) }}
+{{- end }}
 {{- end }}
 
 {{- if $warnings }}

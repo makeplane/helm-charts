@@ -43,13 +43,13 @@ spec:
       {{- include "plane.podScheduling" (dict "svc" .Values.services.iframely "root" $) }}
       {{- include "plane.podSpread" (dict "svc" .Values.services.iframely "app" "iframely" "root" .) }}
       {{- include "plane.podSecurityContext" . }}
-      {{- with (include "plane.s3CAPodSpec" (dict "root" $ "image" (.Values.services.iframely.image | default "makeplane/iframely:v2.5.8") "pullPolicy" "Always")) }}
+      {{- with (include "plane.s3CAPodSpec" (dict "root" $ "image" (.Values.services.iframely.image | default "makeplane/iframely:v2.5.8") "pullPolicy" (.Values.services.iframely.pullPolicy | default "Always"))) }}
 {{ . | indent 6 }}
       {{- end }}
       containers:
       - name: {{ .Release.Name }}-iframely
         {{- include "plane.containerSecurityContext" . }}
-        imagePullPolicy: Always
+        imagePullPolicy: {{ .Values.services.iframely.pullPolicy | default "Always" }}
         image: {{ .Values.services.iframely.image | default "makeplane/iframely:v2.5.8" }}
         {{- with (include "plane.s3CAVolumeMounts" .) }}
 {{ . | indent 8 }}

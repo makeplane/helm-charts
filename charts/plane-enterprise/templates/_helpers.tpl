@@ -139,6 +139,31 @@ Place inside spec.template.spec — call with the root context, e.g.
 {{- end -}}
 
 {{/*
+plane.podSecurityContext, plus supplementalGroups [0] when a pinned UID is not ownerUid and runAsGroup is
+not 0 (images that write only as their owner or group 0). Call with (dict "root" $ "ownerUid" 1000).
+*/}}
+{{- define "plane.podSecurityContextRootGroup" -}}
+{{- $root := .root -}}
+{{- $pod := $root.Values.securityContext.podSecurityContext | default dict -}}
+{{- $ctr := $root.Values.securityContext.containerSecurityContext | default dict -}}
+{{- $uid := $pod.runAsUser -}}
+{{- if not (kindIs "invalid" $ctr.runAsUser) }}{{ $uid = $ctr.runAsUser }}{{ end -}}
+{{- $gid := $pod.runAsGroup -}}
+{{- if not (kindIs "invalid" $ctr.runAsGroup) }}{{ $gid = $ctr.runAsGroup }}{{ end -}}
+{{- $add := and $root.Values.securityContext.enabled (not (hasKey $pod "supplementalGroups")) (not (kindIs "invalid" $uid)) (ne (toString $uid) (toString .ownerUid)) (ne (toString $gid) "0") -}}
+{{- if $add }}
+      securityContext: {{- toYaml (merge (dict "supplementalGroups" (list 0)) $pod) | nindent 8 }}
+{{- else }}
+{{- include "plane.podSecurityContext" $root }}
+{{- end }}
+{{- end -}}
+
+{{/* Owner of the web/admin images' nginx paths: uid 998 on the UBI-based FIPS images, 1000 otherwise. */}}
+{{- define "plane.nginxImageUid" -}}
+{{- if (.Values.fips | default dict).enabled }}998{{ else }}1000{{ end -}}
+{{- end -}}
+
+{{/*
 Container-level securityContext. Rendered only when securityContext.enabled is true.
 Mirrors the kustomize nonroot-security-context component (container patch).
 Place inside a container/initContainer entry — call with the root context, e.g.
@@ -241,7 +266,10 @@ the FIPS image runs as a different uid with its own writable path; set it
 explicitly to override either way.
 */}}
 {{- define "plane.argusDataDir" -}}
-{{- .Values.env.argus_envs.data_dir | default (ternary "/app/data" "/home/nonroot/data" (.Values.fips | default dict).enabled) -}}
+{{- /* Nil-safe: --reuse-values from a chart without these keys passes nil, which ternary rejects. */ -}}
+{{- $fipsOn := eq (toString (.Values.fips | default dict).enabled) "true" -}}
+{{- $argusEnvs := .Values.env.argus_envs | default dict -}}
+{{- $argusEnvs.data_dir | default (ternary "/app/data" "/home/nonroot/data" $fipsOn) -}}
 {{- end -}}
 
 {{/*
@@ -314,45 +342,11 @@ customCA single secret > airgapped.s3Secrets > airgapped single secret.
 {{- end -}}
 
 {{/*
-Custom CA trust (customCA, or the legacy airgapped keys).
-
-Every first-party workload that makes outbound TLS calls gets, when a CA secret
-is configured:
-  - the CA secrets, mounted read-only at /s3-custom-ca/<key> (unchanged, and
-    documented, so values that name a file there keep working);
-  - an init container, `plane-ca-bundle`, running the workload's OWN image, that
-    writes two files into a pod-local emptyDir mounted at /plane-ca:
-      /plane-ca/ca-bundle.crt  this image's system trust store + the custom CAs
-      /plane-ca/custom-ca.crt  the custom CAs only, for NODE_EXTRA_CA_CERTS,
-                               which adds to Node's built-in store;
-  - env that points every TLS stack in the image at those files
-    (plane.s3CAEnvVars).
-
-Why an init container and not update-ca-certificates in the main container:
-the trust-store tools write under /etc and /usr, which only root can do, so the
-old in-container install failed under securityContext.enabled (uid 1000) and on
-OpenShift's assigned UIDs, then fell back to the image's own store. Reading the
-image's bundle and writing to an emptyDir works under any UID, root included,
-and on both image families: Alpine/Debian keep the bundle at
-/etc/ssl/certs/ca-certificates.crt, the UBI images (all FIPS images, and the
-standard node-runner) at /etc/pki/tls/certs/ca-bundle.crt. Using the workload's
-own image keeps the bundle identical to what the image ships (including the
-distrusts the images apply at build time), needs no extra image in an airgapped
-registry, and keeps FIPS deployments on -fips images only.
-
-The image's trust store is never modified.
-
-Failure handling matches the old install: a supplied file that is not a
-certificate is skipped with a warning and the service still starts, trusting
-its image's own CAs plus whatever certificates were usable. Only a failure to
-write the emptyDir fails the init container, because the env would otherwise
-point at a missing file and break every TLS call.
+Custom CA trust: an init container (the workload's own image, any UID) writes system bundle + custom CAs
+to /plane-ca and env points TLS there. Bad cert files are skipped with a warning.
 */}}
 
-{{/*
-Pod volumes for custom CA trust, as list items. Caller places them under a
-`volumes:` key it owns. Call with the root context.
-*/}}
+{{/* Custom CA pod volumes, as list items under a caller-owned `volumes:`. Call with the root context. */}}
 {{- define "plane.s3CAVolumeItems" -}}
 {{- if include "plane.s3CAEnabled" . -}}
 {{ include "plane.s3CASecretVolumeItem" . }}
@@ -361,9 +355,7 @@ Pod volumes for custom CA trust, as list items. Caller places them under a
 {{- end }}
 {{- end -}}
 
-{{/*
-Just the CA secrets volume, as one list item. Call with the root context.
-*/}}
+{{/* Just the CA secrets volume, as one list item. Call with the root context. */}}
 {{- define "plane.s3CASecretVolumeItem" -}}
 {{- if include "plane.s3CAEnabled" . -}}
 - name: s3-custom-ca
@@ -374,16 +366,8 @@ Just the CA secrets volume, as one list item. Call with the root context.
 {{- end -}}
 
 {{/*
-The CA-bundle init container, as one list item. Caller places it under an
-`initContainers:` key it owns.
-
-Call with a dict:
-  root            the root context
-  image           the workload's own image (the same string as the main container's)
-  pullPolicy      the main container's pull policy
-  securityContext optional; pass it only when the workload's main container does
-                  not use plane.containerSecurityContext (email pins its own UID).
-                  An empty dict renders no securityContext.
+The CA-bundle init container, as a list item. Call with (dict "root" $ "image" .. "pullPolicy" ..), plus
+"securityContext" only for a workload that pins its own (email).
 */}}
 {{- define "plane.s3CAInitContainerItem" -}}
 {{- $root := .root -}}
@@ -419,11 +403,7 @@ Call with a dict:
 {{- end }}
 {{- end -}}
 
-{{/*
-`volumes:` plus `initContainers:` for a workload that has no other volumes or
-init containers. Takes the same dict as plane.s3CAInitContainerItem. Caller
-indents it to the pod spec.
-*/}}
+{{/* `volumes:` plus `initContainers:` for a workload with neither; same dict as plane.s3CAInitContainerItem. */}}
 {{- define "plane.s3CAPodSpec" -}}
 {{- if include "plane.s3CAEnabled" .root -}}
 volumes:
@@ -433,10 +413,7 @@ initContainers:
 {{- end }}
 {{- end -}}
 
-{{/*
-Main-container mounts for custom CA trust, as list items. Call with the root
-context.
-*/}}
+{{/* Main-container custom CA mounts, as list items. Call with the root context. */}}
 {{- define "plane.s3CAVolumeMountItems" -}}
 {{- if include "plane.s3CAEnabled" . -}}
 {{ include "plane.s3CASecretMountItem" . }}
@@ -446,9 +423,7 @@ context.
 {{- end }}
 {{- end -}}
 
-{{/*
-Just the CA secrets mount, as one list item. Call with the root context.
-*/}}
+{{/* Just the CA secrets mount, as one list item. Call with the root context. */}}
 {{- define "plane.s3CASecretMountItem" -}}
 {{- if include "plane.s3CAEnabled" . -}}
 - name: s3-custom-ca
@@ -457,10 +432,7 @@ Just the CA secrets mount, as one list item. Call with the root context.
 {{- end }}
 {{- end -}}
 
-{{/*
-`volumeMounts:` for a main container that has no other mounts. Caller must
-indent to the container's fields.
-*/}}
+{{/* `volumeMounts:` for a main container with no other mounts; caller indents it. */}}
 {{- define "plane.s3CAVolumeMounts" -}}
 {{- if include "plane.s3CAEnabled" . -}}
 volumeMounts:
@@ -469,17 +441,8 @@ volumeMounts:
 {{- end -}}
 
 {{/*
-The init container's script. POSIX sh only: it runs in Alpine (busybox ash),
-Debian and UBI images alike, as root or as any UID.
-
-Each supplied file is parsed before it goes into the bundle, with whichever
-parser the image has (python3, node or openssl): a malformed PEM block makes
-OpenSSL reject the whole bundle file, which would break every TLS call rather
-than only the private-CA ones. The parse also converts DER to PEM, so a DER
-certificate works on every image (update-ca-trust accepted DER on the UBI
-images; update-ca-certificates never did). Images with none of the three (the
-Go email image) get the PEM certificate blocks as-is; Go skips a block it cannot
-parse instead of failing.
+The init script (POSIX sh, any image, any UID). Files are parsed with python3/node/openssl: DER is
+converted, and malformed PEM is dropped so it cannot make OpenSSL reject the whole bundle.
 */}}
 {{- define "plane.s3CABundleScript" -}}
 umask 022
@@ -552,23 +515,8 @@ echo "plane: CA bundle ready at $out (${sys:-no system bundle} + $n custom certi
 {{- end -}}
 
 {{/*
-Env pointing every TLS stack at the bundle the init container wrote. Caller
-must nindent to the env list's depth.
-
-  SSL_CERT_FILE      OpenSSL default paths (Python ssl, aiohttp, httpx), Go
-  REQUESTS_CA_BUNDLE requests
-  CURL_CA_BUNDLE     curl, and requests' fallback
-  AWS_CA_BUNDLE      boto3/botocore, AWS SDK for Go
-  GRPC_DEFAULT_SSL_ROOTS_FILE_PATH
-                     grpcio (OTLP/gRPC export). The backend images set it to
-                     their system bundle, which no longer gets the custom CA.
-  NODE_EXTRA_CA_CERTS Node.js, on top of its built-in store
-
-SSL_CERT_DIR is deliberately not set: the bundle file already holds every CA,
-and the image default is correct for each image family.
-
-The paths are the same in every image because the init container wrote them,
-so they are never pointed at a file this image lacks.
+Env pointing OpenSSL/Go, requests, curl, boto3, grpcio and Node (custom CAs only) at /plane-ca.
+Caller nindents it to the env list.
 */}}
 {{- define "plane.s3CAEnvVars" -}}
 {{- if include "plane.s3CAEnabled" . -}}
@@ -587,13 +535,7 @@ so they are never pointed at a file this image lacks.
 {{- end }}
 {{- end -}}
 
-{{/*
-Env for a static Go binary in an image with no shell (argus: distroless in the
-standard build), which cannot run the init container. Go adds every PEM file in
-SSL_CERT_DIR to the system roots it loads from the image's bundle file, so
-pointing it at the mounted secrets is enough -- no bundle needs building. Go
-skips the projected volume's ..data bookkeeping entries.
-*/}}
+{{/* argus is distroless (no init container); Go adds every PEM file in SSL_CERT_DIR to its roots. */}}
 {{- define "plane.s3CAGoEnvVars" -}}
 {{- if include "plane.s3CAEnabled" . -}}
 - name: SSL_CERT_DIR
@@ -1441,11 +1383,18 @@ referencing a Secret that nothing creates is the bug this helper exists to stop.
   {{- end -}}
 {{- end -}}
 
+{{/* "true" when the chart renders OpenShift Routes (same guard as templates/ingress-openshift.yaml). */}}
+{{- define "plane.openshiftRoutes" -}}
+  {{- if and .Values.ingress.enabled (eq (include "plane.ingressController" .) "openshift") .Values.license.licenseDomain -}}
+    true
+  {{- end -}}
+{{- end -}}
+
 {{/*
 Returns "true" when users reach Plane over https://, whoever terminates it.
 
-That is either a chart-managed certificate, or ssl.externalTermination for TLS
-handled in front of Plane -- a cloud load balancer, Cloudflare, a service mesh,
+That is either a chart-managed certificate, the chart's OpenShift Routes (always
+TLS), or ssl.externalTermination for TLS handled in front of Plane -- a cloud load balancer, Cloudflare, a service mesh,
 or a Traefik entrypoint with its own certificate (`websecure.http.tls=true`).
 The chart owns no Secret in that second case, so this must NOT be used to emit a
 `tls:` block; use plane.chartManagedCert for that.
@@ -1462,7 +1411,7 @@ opposite entrypoints from the same value, so the entrypoint derives from
 plane.chartManagedCert instead and ingress.traefik.entryPoints overrides it.
 */}}
 {{- define "plane.tlsEnabled" -}}
-  {{- if or (eq (include "plane.chartManagedCert" .) "true") .Values.ssl.externalTermination -}}
+  {{- if or (eq (include "plane.chartManagedCert" .) "true") .Values.ssl.externalTermination (eq (include "plane.openshiftRoutes" .) "true") -}}
     true
   {{- end -}}
 {{- end -}}

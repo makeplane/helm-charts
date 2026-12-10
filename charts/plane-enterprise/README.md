@@ -475,6 +475,83 @@ ingress:
     entryPoints: ['websecure']
 ```
 
+## Plane version for each chart version
+
+Each chart version installs the Plane version in its row by default (`planeVersion`). For a given Plane version, use the newest chart in its row.
+
+<!-- Rows are added by plane-ee's release workflow (helm_chart_pr); keep the plane-compat markers. -->
+<!-- plane-compat:start -->
+| Plane version | plane-enterprise chart | Plane released |
+|---|---|---|
+| v4.1.4 | 3.13.14 and later | 2026-12-07 |
+| v4.1.3 | 3.13.10 – 3.13.12 | 2026-12-02 |
+| v4.1.2 | 3.13.8 – 3.13.9 | 2026-11-24 |
+| v4.1.1 | 3.13.7 | 2026-11-20 |
+| v4.1.0 | 3.13.6 | 2026-11-17 |
+| v4.0.1 | 3.11.2 – 3.13.5 | 2026-10-28 |
+| v4.0.0 | 3.11.1 | 2026-10-27 |
+| v3.3.3 | 3.10.10 – 3.10.12 | 2026-10-08 |
+| v3.3.2 | 3.10.4 – 3.10.9 | 2026-10-07 |
+| v3.3.1 | 3.10.3 | 2026-10-06 |
+| v3.3.0 | 3.9.1 – 3.10.2 | 2026-09-24 |
+| v3.2.3 | 3.8.1 – 3.9.0 | 2026-09-22 |
+| v3.2.2 | 3.7.4 – 3.8.0 | 2026-09-17 |
+| v3.2.1 | 3.7.3 | 2026-09-16 |
+| v3.2.0 | 3.7.0 – 3.7.2 | 2026-09-10 |
+| v3.1.4 | 3.5.4 – 3.6.0 | 2026-08-27 |
+| v3.1.3 | 3.5.3 | 2026-08-25 |
+| v3.1.2 | 3.5.1 – 3.5.2 | 2026-08-20 |
+| v3.1.1 | 3.2.1 – 3.5.0 | 2026-08-18 |
+| v3.1.0 | 3.2.0 | 2026-08-12 |
+| v3.0.1 | 3.0.1 – 3.1.0 | 2026-08-03 |
+| v3.0.0 | 3.0.0 | 2026-07-14 |
+| v2.6.3 | 2.6.1 – 2.8.1 | 2026-06-19 |
+| v2.6.2 | 2.5.1 – 2.6.0 | 2026-06-08 |
+| v2.6.1 | 2.4.5 | 2026-05-22 |
+| v2.6.0 | 2.4.2 – 2.4.4 | 2026-05-18 |
+| v2.5.4 | 2.3.3 – 2.4.1 | 2026-04-30 |
+| v2.5.3 | 2.3.2 | 2026-04-14 |
+| v2.5.2 | 2.2.7 – 2.3.1 | 2026-03-31 |
+| v2.5.1 | 2.2.6 | 2026-03-24 |
+| v2.5.0 | 2.2.5 | 2026-03-17 |
+| v2.4.2 | 2.2.3 – 2.2.4 | 2026-03-06 |
+| v2.4.1 | 2.2.2 | 2026-03-05 |
+| v2.4.0 | 2.0.0 – 2.2.1 | 2026-03-01 |
+| v2.3.4 | 1.8.5 | 2026-02-10 |
+| v2.3.3 | 1.8.4 | 2026-02-04 |
+| v2.3.1 | 1.8.3 | 2026-01-28 |
+| v2.3.0 | 1.8.2 | 2026-01-27 |
+| v2.2.0 | 1.8.0 – 1.8.1 | 2026-01-19 |
+| v2.1.2 | 1.6.9 – 1.7.2 | 2025-12-23 |
+| v2.1.1 | 1.6.8 | 2025-12-12 |
+| v2.1.0 | 1.6.7 | 2025-12-10 |
+| v2.0.0 | 1.6.6 | 2025-12-05 |
+| v1.17.0 | 1.6.4 – 1.6.5 | 2025-11-14 |
+| v1.16.0 | 1.6.3 | 2025-11-05 |
+| v1.15.0 | 1.6.1 – 1.6.2 | 2025-10-22 |
+| v1.14.1 | 1.4.1 – 1.6.0 | 2025-09-04 |
+| v1.14.0 | 1.4.0 | 2025-09-02 |
+| v1.13.0 | 1.2.8 – 1.3.3 | 2025-07-25 |
+| v1.12.1 | 1.2.7 | 2025-07-11 |
+| v1.12.0 | 1.2.6 | 2025-06-30 |
+| v1.11.0 | 1.2.5 | 2025-06-03 |
+| v1.10.0 | 1.2.3 – 1.2.4 | 2025-05-23 |
+| v1.9.2 | 1.2.2 | 2025-05-07 |
+| v1.9.1 | 1.2.0 – 1.2.1 | 2025-05-06 |
+| v1.9.0 | 1.1.9 | 2025-04-29 |
+| v1.8.3 | 1.1.7 – 1.1.8 | 2025-03-19 |
+| v1.8.1 | 1.1.6 | 2025-02-21 |
+| v1.8.0 | 1.1.4 – 1.1.5 | 2025-02-13 |
+| v1.7.0 | 1.1.3 | 2025-01-27 |
+| v1.6.0 | 1.1.2 | 2024-12-10 |
+| v1.5.1 | 1.1.1 | 2024-11-28 |
+| v1.5.0 | 1.1.0 | 2024-11-25 |
+| v1.3.1 | 1.0.12 | 2024-09-18 |
+| v1.3.0 | 1.0.11 | 2024-09-17 |
+| v1.2.1 | 1.0.8 – 1.0.10 | 2024-07-05 |
+| v1.0.0 | 1.0.4 – 1.0.7 | 2024-06-04 |
+<!-- plane-compat:end -->
+
 ## Installing Plane
 
 1. Open Terminal or any other command-line app that has access to Kubernetes tools on your local system.
@@ -609,7 +686,7 @@ Use this when Plane makes outbound TLS calls to a service (S3-compatible storage
 How it works: each Plane workload that makes outbound TLS calls gets an init container, `plane-ca-bundle`, that runs the workload's own image and writes the image's system CA bundle plus your certificates into a pod-local `emptyDir` at `/plane-ca`. Every TLS stack in the pod is pointed at that file: `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `AWS_CA_BUNDLE` and `GRPC_DEFAULT_SSL_ROOTS_FILE_PATH` at `/plane-ca/ca-bundle.crt`, and `NODE_EXTRA_CA_CERTS` at `/plane-ca/custom-ca.crt` (your certificates only, added to Node.js's built-in store). Public CAs stay trusted. The image's own trust store is never modified, which is why no root access is needed, and no extra image has to be mirrored for airgapped installs.
 
 - Workloads covered: api, external-api, worker, worker-importers, beat-worker, automation-consumer, webhook-consumer, outbox-poller, agent-consumer, the migrator and search-index Jobs, pi-api/beat/worker/migrator, email, runner, mcp-server, iframely, space and live-exporter. `live` and `silo` keep their existing `NODE_EXTRA_CA_CERTS` init container (`services.live.init_image`). `argus` is a static Go binary in a shell-less image, so it reads the mounted certificates directly through `SSL_CERT_DIR=/s3-custom-ca` and needs them in PEM form. web, admin, docs and drawio serve static files and make no outbound calls.
-- Certificates may be PEM (one or more per file) or DER. A file that is not a certificate is skipped with a `plane: WARNING` line in the `plane-ca-bundle` container's log, and the service still starts with its image's own CAs — check that log if a private endpoint is not trusted.
+- Certificates may be PEM (one or more per file) or DER, except for `live`, `silo`, `email` and `argus`, which need PEM: `live` and `silo` pass the files to Node unchecked, the email image has no tool to convert DER, and Go reads PEM only. A file that is not a usable certificate is skipped with a `plane: WARNING` line in the `plane-ca-bundle` container's log, and the service still starts with its image's own CAs — check that log if a private endpoint is not trusted.
 - Each certificate is also mounted at `/s3-custom-ca/<key>` for settings that take a file path (e.g. a Postgres `sslrootcert`).
 - Setting the same variables in `extraEnv` overrides the chart's values, because `extraEnv` is rendered last.
 
@@ -663,14 +740,23 @@ by default) so existing installs are unchanged.
 
 When enabled, the context is applied to all first-party Plane workloads (api, web,
 space, admin, live, worker, beat-worker, automation-consumer, outbox-poller, silo,
-iframely, runner, argus, pi-api/beat/worker, and the migration Jobs — including
-their busybox init containers).
+iframely, runner, argus, pi-api/beat/worker, the migration Jobs) and to the bundled
+drawio. Init containers get the same container context.
+
+web, admin, pi-beat and drawio can write their runtime paths only as their image's
+own UID or as group 0. Under any other pinned UID (a custom UID such as `10001`, or
+uid `1000` on the FIPS web/admin images, whose nginx user is `998`) their pods also
+get `supplementalGroups: [0]`; set `podSecurityContext.supplementalGroups` yourself,
+even to `[]`, to turn that off.
+
+`readOnlyRootFilesystem` is not supported: several images write into their own
+filesystem at runtime, and the chart mounts no writable volumes over those paths.
 
 It is **not** applied to the bundled local infrastructure (postgres, redis, rabbitmq,
 minio, opensearch), which use third-party images with their own UID/GID requirements
 and are intended for local/dev use — run those externally in hardened clusters and
 leave `local_setup` off. The email service also keeps its own `securityContext`
-(its image pins UID 100).
+(its image pins UID 100; the FIPS image's user is 999, but 100 works there too).
 
 | Setting                                  |     Default      | Required | Description                                                                                    |
 | ---------------------------------------- | :--------------: | :------: | ---------------------------------------------------------------------------------------------- |
@@ -903,8 +989,8 @@ Mapping updates and rebuilds of existing indexes stay manual, from an api pod: `
 | services.minio.local_setup            |        true        |          | Plane uses `minio` as the default file storage drive. This storage can be hosted within kubernetes as part of helm chart deployment or can be used as hosted service remotely (e.g. aws S3 or similar services). Set this to `true` when you choose to setup stateful deployment of `minio`. Mark it as `false` when using a remotely hosted database |
 | services.minio.image | docker.io/pgsty/silo:RELEASE.2026-09-16T00-00-00Z | | Using this key, user must provide the docker image name to setup the stateful deployment of `minio`. (must be set when `services.minio.local_setup=true`) |
 | services.minio.image_mc | docker.io/pgsty/mc:RELEASE.2026-09-16T00-00-00Z | | Using this key, user must provide the docker image name to setup the job deployment of `minio client`. (must be set when `services.minio.local_setup=true`) |
-| services.minio.init_image             |      busybox       |          | Using this key, user must provide the docker image name used by the init container of the `minio client` job, which waits for `minio` to become resolvable. (must be set when `services.minio.local_setup=true`)                                                                                                                                      |
-| services.minio.pullPolicy             |    IfNotPresent    |          | Using this key, user can set the pull policy for the stateful deployment of `minio`. (must be set when `services.minio.local_setup=true`)                                                                                                                                                                                                             |
+| services.minio.init_image             |      busybox:1.38.0       |          | Using this key, user must provide the docker image name used by the init container of the `minio client` job, which waits for `minio` to become resolvable. (must be set when `services.minio.local_setup=true`)                                                                                                                                      |
+| services.minio.pullPolicy             |    IfNotPresent    |          | Using this key, user can set the pull policy for the `minio` StatefulSet and its bucket-setup Job (`image_mc`). (must be set when `services.minio.local_setup=true`)                                                                                                                                                                                                             |
 | services.minio.volumeSize             |        3Gi         |          | While setting up the stateful deployment, while creating the persistant volume, volume allocation size need to be provided. This key helps you set the volume allocation size. Unit of this value must be in Mi (megabyte) or Gi (gigabyte)                                                                                                           |
 | services.minio.root_user              |       admin        |          | Storage credentials are requried to access the hosted stateful deployment of `minio`. Use this key to set the username for the stateful deployment.                                                                                                                                                                                                   |
 | services.minio.root_password          |                    |          | Root password of the bundled `minio`, also used by the app. Empty keeps the password this release already has; a first `helm install` generates one. An upgrade never changes it, and renders without cluster access (`helm template`, GitOps) use the old `password`, so set it there with `openssl rand -hex 20` (MinIO accepts at most 40 characters). Changing it on a running install is safe: `minio` and the app restart with the new value and every file stays. |
@@ -1004,7 +1090,7 @@ The ingress forwards `/<env.docstore_bucket>` to MinIO's S3 API, because the bro
 | services.live.memoryRequest        |                    512Mi                     |          | Every deployment in kubernetes can be set to use minimum memory they are allowed to use. This key sets the memory request for this deployment to use.                                                           |
 | services.live.cpuRequest           |                     100m                     |          | Every deployment in kubernetes can be set to use minimum cpu they are allowed to use. This key sets the cpu request for this deployment to use.                                                                 |
 | services.live.image                | makeplane/live-commercial |          | This deployment needs a preconfigured docker image to function. Docker image name is provided by the owner and must not be changed for this deployment                                                          |
-| services.live.init_image           |                   busybox                    |          | Using this key, user can provide the docker image used by the `live` init container, which assembles the custom S3 CA bundle. Only rendered when a custom CA is configured (`customCA.*`, or the legacy `airgapped.s3*` keys). An override must be BusyBox-compatible: the init script needs `/bin/sh`, `ls`, `cat`, and `touch`. If any is missing the init container fails and `live` never starts |
+| services.live.init_image           |                   busybox:1.38.0                    |          | Using this key, user can provide the docker image used by the `live` init container, which assembles the custom S3 CA bundle. Only rendered when a custom CA is configured (`customCA.*`, or the legacy `airgapped.s3*` keys). An override must be BusyBox-compatible: the init script needs `/bin/sh`, `ls`, `cat`, and `touch`. If any is missing the init container fails and `live` never starts |
 | services.live.pullPolicy           |                    Always                    |          | Using this key, user can set the pull policy for the deployment of `live`.                                                                                                                                      |
 | env.live_sentry_dsn                |                                              |          | (optional) Live service deployment comes with some of the preconfigured integration. Sentry is one among those. Here user can set the Sentry provided DSN for this integration.                                 |
 | env.live_sentry_environment        |                                              |          | (optional) Live service deployment comes with some of the preconfigured integration. Sentry is one among those. Here user can set the Sentry environment name (as configured in Sentry) for this integration.   |
@@ -1093,7 +1179,7 @@ The ingress forwards `/<env.docstore_bucket>` to MinIO's S3 API, because the bro
 | services.silo.memoryRequest                   |                    256Mi                     |                                                                 | Every deployment in kubernetes can be set to use minimum memory they are allowed to use. This key sets the memory request for this deployment to use.                                                           |
 | services.silo.cpuRequest                      |                    100m                      |                                                                 | Every deployment in kubernetes can be set to use minimum cpu they are allowed to use. This key sets the cpu request for this deployment to use.                                                                  |
 | services.silo.image                           | makeplane/silo-commercial |                                                                 | This deployment needs a preconfigured docker image to function. Docker image name is provided by the owner and must not be changed for this deployment                                                          |
-| services.silo.init_image                      |                   busybox                    |                                                                 | Using this key, user can provide the docker image used by the `silo` init containers, which wait for RabbitMQ to become resolvable and (when a custom S3 CA is configured) assemble the CA bundle. An override must be BusyBox-compatible: the init scripts need `/bin/sh`, `grep`, `nslookup`, `sleep`, `ls`, `cat`, and `touch`. If any is missing the affected init container fails and `silo` never starts |
+| services.silo.init_image                      |                   busybox:1.38.0                    |                                                                 | Using this key, user can provide the docker image used by the `silo` init containers, which wait for RabbitMQ to become resolvable and (when a custom S3 CA is configured) assemble the CA bundle. An override must be BusyBox-compatible: the init scripts need `/bin/sh`, `grep`, `nslookup`, `sleep`, `ls`, `cat`, and `touch`. If any is missing the affected init container fails and `silo` never starts |
 | services.silo.pullPolicy                      |                    Always                    |                                                                 | Using this key, user can set the pull policy for the deployment of `silo`.                                                                                                                                      |
 | services.silo.assign_cluster_ip               |                    false                     |                                                                 | Set it to `true` if you want to assign `ClusterIP` to the service                                                                                                                                               |
 | services.silo.nodeSelector                    |                      {}                      |                                                                 | This key allows you to set the node selector for the deployment of `silo`. This is useful when you want to run the deployment on specific nodes in your Kubernetes cluster.                                     |
@@ -1212,7 +1298,7 @@ Operational notes:
 | services.pi.memoryRequest              |                        512Mi                         |          | Memory request for the Plane AI (PI) API deployment.                                                                                                                                                                        |
 | services.pi.cpuRequest                 |                        200m                          |          | CPU request for the Plane AI (PI) API deployment.                                                                                                                                                                            |
 | services.pi.image                      | makeplane/plane-pi-commercial     |          | Docker image for the Plane AI (PI) service.                                                                                                                                                                                 |
-| services.pi.pullPolicy                 |                        Always                        |          | Image pull policy for the Plane AI (PI) deployment.                                                                                                                                                                         |
+| services.pi.pullPolicy                 |                        Always                        |          | Image pull policy for the Plane AI (PI) workloads: pi-api, pi-beat, pi-worker and the pi migrator Job.                                                                                                                                                                         |
 | services.pi.assign_cluster_ip          |                        false                         |          | Set it to `true` if you want to assign `ClusterIP` to the Plane AI (PI) API service.                                                                                                                                        |
 | services.pi.nodeSelector               |                          {}                          |          | Node selector for the Plane AI (PI) API deployment.                                                                                                                                                                         |
 | services.pi.tolerations                |                          []                          |          | Tolerations for the Plane AI (PI) API deployment.                                                                                                                                                                           |
@@ -1586,7 +1672,7 @@ On a new install with no work items yet, you can turn both on together.
 
 ### Draw.io Deployment
 
-Self-hosted [draw.io](https://www.drawio.com/) for the Wiki editor's diagram extension. Like the other bundled services it is gated by `services.drawio.local_setup` (default `false`). With `local_setup: true` the nginx, Traefik and OpenShift ingress templates serve it on the `/drawio/` path prefix of the license domain and `DRAWIO_EMBED_URL` is set to `<scheme>://<licenseDomain>/drawio`. With `local_setup: false`, `DRAWIO_EMBED_URL` comes from `env.drawio_remote_url`, and when that is empty too the editor uses the diagrams.net cloud. The image serves its webapp at `/`, so the ingress strips the `/drawio` prefix before forwarding, and a request for exactly `/drawio` is redirected to `/drawio/` (Traefik `<release>-drawio-redirect` Middleware; nginx `<release>-drawio-redirect` Ingress). On nginx this uses a separate `<release>-drawio` Ingress with `rewrite-target`, which switches ingress-nginx to regex path matching for the whole host. `makeplane/drawio` is versioned independently of `planeVersion`.
+Self-hosted [draw.io](https://www.drawio.com/) for the Wiki editor's diagram extension. Like the other bundled services it is gated by `services.drawio.local_setup` (default `false`). With `local_setup: true` the nginx, Traefik and OpenShift ingress templates serve it on the `/drawio/` path prefix of the license domain and `DRAWIO_EMBED_URL` is set to `<scheme>://<licenseDomain>/drawio`. With `local_setup: false`, `DRAWIO_EMBED_URL` comes from `env.drawio_remote_url`, and when that is empty too the editor uses the diagrams.net cloud. The image serves its webapp at `/`, so the ingress strips the `/drawio` prefix before forwarding, and a request for exactly `/drawio` is redirected to `/drawio/` (Traefik `<release>-drawio-redirect` Middleware; nginx `<release>-drawio-redirect` Ingress). OpenShift Routes cannot redirect, so there drawio runs under the `/drawio` Tomcat context instead (`DRAWIO_SERVER_URL`), its Route forwards `/drawio` unchanged, and Tomcat redirects the bare path itself. On nginx this uses a separate `<release>-drawio` Ingress with `rewrite-target`, which switches ingress-nginx to regex path matching for the whole host. `makeplane/drawio` is versioned independently of `planeVersion`.
 
 | Setting                                  |         Default          | Required | Description                                                                                                                                                                             |
 | ---------------------------------------- | :----------------------: | :------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

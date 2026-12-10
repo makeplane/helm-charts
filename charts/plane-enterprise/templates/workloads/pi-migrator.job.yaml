@@ -26,14 +26,14 @@ spec:
     spec:
       {{- include "plane.podScheduling" (dict "svc" .Values.services.pi "root" $) }}
       {{- include "plane.podSecurityContext" . }}
-      {{- with (include "plane.s3CAPodSpec" (dict "root" $ "image" (include "plane.image" (dict "image" .Values.services.pi.image "default" "makeplane/plane-pi-commercial" "root" $)) "pullPolicy" "Always")) }}
+      {{- with (include "plane.s3CAPodSpec" (dict "root" $ "image" (include "plane.image" (dict "image" .Values.services.pi.image "default" "makeplane/plane-pi-commercial" "root" $)) "pullPolicy" (.Values.services.pi.pullPolicy | default "Always"))) }}
 {{ . | indent 6 }}
       {{- end }}
       containers:
       - name: {{ .Release.Name }}-pi-api-migrate
         {{- include "plane.containerSecurityContext" . }}
         image: {{ include "plane.image" (dict "image" .Values.services.pi.image "default" "makeplane/plane-pi-commercial" "root" $) }}
-        imagePullPolicy: Always
+        imagePullPolicy: {{ .Values.services.pi.pullPolicy | default "Always" }}
         {{- with (include "plane.s3CAVolumeMounts" .) }}
 {{ . | indent 8 }}
         {{- end }}

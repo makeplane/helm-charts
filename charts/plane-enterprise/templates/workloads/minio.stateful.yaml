@@ -122,12 +122,13 @@ spec:
       restartPolicy: OnFailure
       initContainers:
         - name: init
-          image: {{ .Values.services.minio.init_image | default "busybox" }}
+          image: {{ .Values.services.minio.init_image | default "busybox:1.38.0" }}
+          imagePullPolicy: IfNotPresent
           command: ['sh', '-c', "until nslookup  {{ .Release.Name }}-minio.{{ .Release.Namespace }}.svc.{{ .Values.env.default_cluster_domain | default "cluster.local" }}; do echo waiting for  {{ .Release.Name }}-minio; sleep 2; done"]
       containers:
         - name: {{ .Release.Name }}-minio-bucket
           image: {{ .Values.services.minio.image_mc }}
-          imagePullPolicy: Always
+          imagePullPolicy: {{ .Values.services.minio.pullPolicy | default "IfNotPresent" }}
           command:
             - /bin/sh
           {{- /* Every step must succeed, so a failure retries the Job instead of leaving the
