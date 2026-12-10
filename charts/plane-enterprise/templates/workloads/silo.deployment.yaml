@@ -45,7 +45,7 @@ spec:
       annotations:
         {{- include "plane.podAnnotations" . | nindent 8 }}
     spec:
-      {{- include "plane.podScheduling" .Values.services.silo }}
+      {{- include "plane.podScheduling" (dict "svc" .Values.services.silo "root" $) }}
       {{- include "plane.podSpread" (dict "svc" .Values.services.silo "app" "silo" "root" .) }}
       {{- include "plane.podSecurityContext" . }}
       {{- with (include "plane.s3CANodeVolumes" .) }}
@@ -53,7 +53,8 @@ spec:
       {{- end }}
       initContainers:
       - name: wait-for-rabbitmq
-        image: {{ .Values.services.silo.init_image | default "busybox" }}
+        image: {{ .Values.services.silo.init_image | default "busybox:1.38.0" }}
+        imagePullPolicy: IfNotPresent
         {{- include "plane.containerSecurityContext" . }}
         command:
           - /bin/sh
@@ -76,7 +77,8 @@ spec:
               optional: false
       {{- if include "plane.s3CAEnabled" . }}
       - name: prepare-ca-bundle
-        image: {{ .Values.services.silo.init_image | default "busybox" }}
+        image: {{ .Values.services.silo.init_image | default "busybox:1.38.0" }}
+        imagePullPolicy: IfNotPresent
         {{- include "plane.containerSecurityContext" . }}
         command:
           - /bin/sh
@@ -101,8 +103,8 @@ spec:
       containers:
       - name: {{ .Release.Name }}-silo
         {{- include "plane.containerSecurityContext" . }}
-        imagePullPolicy: Always
-        image: {{ .Values.services.silo.image | default "makeplane/silo-commercial" }}:{{ .Values.planeVersion }}
+        imagePullPolicy: {{ .Values.services.silo.pullPolicy | default "Always" }}
+        image: {{ include "plane.image" (dict "image" .Values.services.silo.image "default" "makeplane/silo-commercial" "root" $) }}
         stdin: true
         tty: true
         resources:

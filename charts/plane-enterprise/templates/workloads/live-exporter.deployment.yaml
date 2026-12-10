@@ -21,14 +21,20 @@ spec:
       annotations:
         {{- include "plane.podAnnotations" . | nindent 8 }}
     spec:
-      {{- include "plane.podScheduling" .Values.services.live_exporter }}
+      {{- include "plane.podScheduling" (dict "svc" .Values.services.live_exporter "root" $) }}
       {{- include "plane.podSpread" (dict "svc" .Values.services.live_exporter "app" "live-exporter" "root" .) }}
       {{- include "plane.podSecurityContext" . }}
+      {{- with (include "plane.s3CAPodSpec" (dict "root" $ "image" (include "plane.image" (dict "image" .Values.services.live_exporter.image "default" "makeplane/live-commercial" "root" $)) "pullPolicy" (.Values.services.live_exporter.pullPolicy | default "Always"))) }}
+{{ . | indent 6 }}
+      {{- end }}
       containers:
       - name: {{ .Release.Name }}-live-exporter
         {{- include "plane.containerSecurityContext" . }}
         imagePullPolicy: {{ .Values.services.live_exporter.pullPolicy | default "Always" }}
-        image: {{ .Values.services.live_exporter.image | default "makeplane/live-commercial" }}:{{ .Values.planeVersion }}
+        image: {{ include "plane.image" (dict "image" .Values.services.live_exporter.image "default" "makeplane/live-commercial" "root" $) }}
+        {{- with (include "plane.s3CAVolumeMounts" .) }}
+{{ . | indent 8 }}
+        {{- end }}
         stdin: true
         tty: true
         resources:
@@ -50,6 +56,9 @@ spec:
                  with app_keys set the live Secret no longer carries it. Last, as on live. */}}
           {{- include "plane.appKeysSecretRef" . }}
         env:
+          {{- with (include "plane.s3CAEnvVars" .) }}
+{{ . | indent 10 }}
+          {{- end }}
           - name: LIVE_MODE
             value: "exporter"
           {{/* The export worker is the whole reason the broker credential matters here, and it

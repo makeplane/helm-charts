@@ -87,12 +87,26 @@ spec:
       annotations:
         {{- include "plane.podAnnotations" . | nindent 8 }}
     spec:
-      {{- include "plane.podScheduling" .Values.services.email_service }}
+      {{- include "plane.podScheduling" (dict "svc" .Values.services.email_service "root" $) }}
       {{- include "plane.podSpread" (dict "svc" .Values.services.email_service "app" "email-app" "root" .) }}
+      {{- /* The email container's securityContext, computed here so the CA
+             init container below runs as the same user (see the note on the
+             container). */}}
+      {{- $emailCtx := dict }}
+      {{- if .Values.securityContext.enabled }}
+      {{- $emailCtx = omit .Values.securityContext.containerSecurityContext "runAsUser" }}
+      {{- end }}
+      {{- with .Values.services.email_service.runAsUser }}
+      {{- $emailCtx = merge (dict "runAsUser" .) $emailCtx }}
+      {{- end }}
+      {{- if include "plane.s3CAEnabled" . }}
+      initContainers:
+        {{- include "plane.s3CAInitContainerItem" (dict "root" $ "image" (include "plane.image" (dict "image" .Values.services.email_service.image "default" "makeplane/email-commercial" "root" $)) "pullPolicy" (.Values.services.email_service.pullPolicy | default "Always") "securityContext" $emailCtx) | nindent 8 }}
+      {{- end }}
       containers:
       - name: {{ .Release.Name }}-email-app
         imagePullPolicy: {{ .Values.services.email_service.pullPolicy | default "Always" }}
-        image: {{ .Values.services.email_service.image | default "makeplane/email-commercial" }}:{{ .Values.planeVersion }}
+        image: {{ include "plane.image" (dict "image" .Values.services.email_service.image "default" "makeplane/email-commercial" "root" $) }}
         {{- /* The email image's app-user really is uid 100 and owns /opt/email, so
              this service pins its own UID instead of taking runAsUser from the
              shared block. It still takes everything else from that block when
@@ -102,13 +116,6 @@ spec:
              services.email_service.runAsUser to null on platforms that assign the
              UID themselves (OpenShift's restricted-v2 SCC rejects any runAsUser
              outside the namespace's range). */}}
-        {{- $emailCtx := dict }}
-        {{- if .Values.securityContext.enabled }}
-        {{- $emailCtx = omit .Values.securityContext.containerSecurityContext "runAsUser" }}
-        {{- end }}
-        {{- with .Values.services.email_service.runAsUser }}
-        {{- $emailCtx = merge (dict "runAsUser" .) $emailCtx }}
-        {{- end }}
         {{- with $emailCtx }}
         securityContext: {{- toYaml . | nindent 10 }}
         {{- end }}
@@ -136,9 +143,14 @@ spec:
           - configMapRef:
               name: {{ .Release.Name }}-email-vars
               optional: false
-        {{- if .Values.extraEnv }}
+        {{- if or .Values.extraEnv (include "plane.s3CAEnabled" .) }}
         env:
+          {{- with (include "plane.s3CAEnvVars" .) }}
+{{ . | indent 10 }}
+          {{- end }}
+          {{- if .Values.extraEnv }}
           {{- toYaml .Values.extraEnv | nindent 10 }}
+          {{- end }}
         {{- end }}
         volumeMounts:
           - name: tls-cert
@@ -149,6 +161,9 @@ spec:
           - name: spam-blacklist
             mountPath: /opt/email/domain-blacklist.txt
             subPath: domain-blacklist.txt
+          {{- with (include "plane.s3CAVolumeMountItems" .) }}
+{{ . | indent 10 }}
+          {{- end }}
       volumes:
         - name: spam-blacklist
           configMap:
@@ -170,6 +185,9 @@ spec:
           {{- else }}
           emptyDir: {}
           {{- end }}
+        {{- with (include "plane.s3CAVolumeItems" .) }}
+{{ . | indent 8 }}
+        {{- end }}
       serviceAccount: {{ include "plane.serviceAccountName" . }}
       serviceAccountName: {{ include "plane.serviceAccountName" . }}
 ---

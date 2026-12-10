@@ -14,6 +14,10 @@ Each chart includes defaults, is configurable via `values.yaml`, and follows sta
    Helm chart for deploying Plane Enterprise Edition.  
    Refer to: [charts/plane-enterprise/README.md](./charts/plane-enterprise/README.md)
 
+## Plane version for each chart version
+
+The table of which Plane version each plane-enterprise chart installs is in [charts/plane-enterprise/README.md](./charts/plane-enterprise/README.md#plane-version-for-each-chart-version).
+
 ## Getting started
 
 Choose the edition you want to deploy and follow the instructions in the corresponding chart README. Each chart README documents:

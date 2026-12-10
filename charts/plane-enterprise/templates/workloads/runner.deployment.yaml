@@ -45,14 +45,20 @@ spec:
       annotations:
         {{- include "plane.podAnnotations" . | nindent 8 }}
     spec:
-      {{- include "plane.podScheduling" .Values.services.runner }}
+      {{- include "plane.podScheduling" (dict "svc" .Values.services.runner "root" $) }}
       {{- include "plane.podSpread" (dict "svc" .Values.services.runner "app" "runner" "root" .) }}
       {{- include "plane.podSecurityContext" . }}
+      {{- with (include "plane.s3CAPodSpec" (dict "root" $ "image" (include "plane.image" (dict "image" .Values.services.runner.image "default" "makeplane/node-runner-commercial" "root" $)) "pullPolicy" (.Values.services.runner.pullPolicy | default "Always"))) }}
+{{ . | indent 6 }}
+      {{- end }}
       containers:
       - name: {{ .Release.Name }}-runner
         {{- include "plane.containerSecurityContext" . }}
         imagePullPolicy: {{ .Values.services.runner.pullPolicy | default "Always" }}
-        image: {{ .Values.services.runner.image | default "makeplane/node-runner-commercial" }}:{{ .Values.planeVersion }}
+        image: {{ include "plane.image" (dict "image" .Values.services.runner.image "default" "makeplane/node-runner-commercial" "root" $) }}
+        {{- with (include "plane.s3CAVolumeMounts" .) }}
+{{ . | indent 8 }}
+        {{- end }}
         stdin: true
         tty: true
         resources:
@@ -82,9 +88,14 @@ spec:
                  not another -- the app and live copies of LIVE_SERVER_SECRET_KEY must agree
                  or live-server auth fails with nothing logged. */}}
           {{- include "plane.appKeysSecretRef" . }}
-        {{- if .Values.extraEnv }}
+        {{- if or .Values.extraEnv (include "plane.s3CAEnabled" .) }}
         env:
+          {{- with (include "plane.s3CAEnvVars" .) }}
+{{ . | indent 10 }}
+          {{- end }}
+          {{- if .Values.extraEnv }}
           {{- toYaml .Values.extraEnv | nindent 10 }}
+          {{- end }}
         {{- end }}
       serviceAccount: {{ include "plane.serviceAccountName" . }}
       serviceAccountName: {{ include "plane.serviceAccountName" . }}

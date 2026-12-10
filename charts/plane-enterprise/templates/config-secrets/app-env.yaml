@@ -100,9 +100,6 @@ stringData:
   AMQP_URL: ""
   {{- end }}
 
-  {{- if include "plane.s3CAEnabled" . }}
-  AWS_CA_BUNDLE: "/etc/ssl/certs/ca-certificates.crt"
-  {{- end }}
 {{- end }}
 ---
 
@@ -221,6 +218,11 @@ data:
 
   {{- if .Values.airgapped.enabled }}
   IS_AIRGAPPED: "1"
+  {{- end }}
+
+  {{- $fips := .Values.fips | default dict }}
+  {{- if and $fips.enabled $fips.requireFips }}
+  PLANE_REQUIRE_FIPS: "1"
   {{- end }}
 
   {{- if eq .Values.env.cors_allowed_origins "*"}}

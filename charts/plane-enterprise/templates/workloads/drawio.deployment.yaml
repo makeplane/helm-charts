@@ -8,9 +8,8 @@ makeplane/drawio is versioned independently of planeVersion, so the image is pin
 here rather than built from it. The ingress templates expose it on the /drawio subpath
 and app-env.yaml points DRAWIO_EMBED_URL at that path.
 
-The pod- and container-level securityContext helpers are deliberately not applied: the
-image is third-party-based (Tomcat) and is not verified against the PSA "restricted"
-profile the way first-party Plane images are.
+securityContext.enabled applies the shared contexts plus group 0, which the entrypoint needs to write its config.
+On OpenShift Routes, DRAWIO_SERVER_URL moves Tomcat to the /drawio context so Tomcat redirects the bare /drawio.
 */ -}}
 {{- if .Values.services.drawio.local_setup }}
 apiVersion: v1
@@ -56,12 +55,14 @@ spec:
       annotations:
         {{- include "plane.podAnnotations" . | nindent 8 }}
     spec:
-      {{- include "plane.podScheduling" .Values.services.drawio }}
+      {{- include "plane.podScheduling" (dict "svc" .Values.services.drawio "root" $) }}
       {{- include "plane.podSpread" (dict "svc" .Values.services.drawio "app" "drawio" "root" .) }}
+      {{- include "plane.podSecurityContextRootGroup" (dict "root" . "ownerUid" 1001) }}
       containers:
       - name: {{ .Release.Name }}-drawio
         imagePullPolicy: {{ .Values.services.drawio.pullPolicy | default "IfNotPresent" }}
         image: {{ .Values.services.drawio.image | default "makeplane/drawio:v2.6.0" }}
+        {{- include "plane.containerSecurityContext" . }}
         ports:
         - containerPort: 8080
         readinessProbe:
@@ -78,9 +79,16 @@ spec:
           limits:
             memory: {{ .Values.services.drawio.memoryLimit | default "512Mi" | quote }}
             cpu: {{ .Values.services.drawio.cpuLimit | default "500m" | quote }}
-        {{- if .Values.extraEnv }}
+        {{- $onRoutes := eq (include "plane.openshiftRoutes" .) "true" }}
+        {{- if or .Values.extraEnv $onRoutes }}
         env:
-          {{- toYaml .Values.extraEnv | nindent 10 }}
+          {{- if $onRoutes }}
+          - name: DRAWIO_SERVER_URL
+            value: "https://{{ .Values.license.licenseDomain }}/drawio/"
+          {{- end }}
+          {{- with .Values.extraEnv }}
+          {{- toYaml . | nindent 10 }}
+          {{- end }}
         {{- end }}
       serviceAccount: {{ include "plane.serviceAccountName" . }}
       serviceAccountName: {{ include "plane.serviceAccountName" . }}

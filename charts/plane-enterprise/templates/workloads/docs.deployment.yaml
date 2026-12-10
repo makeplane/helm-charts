@@ -52,13 +52,15 @@ spec:
       annotations:
         {{- include "plane.podAnnotations" . | nindent 8 }}
     spec:
-      {{- include "plane.podScheduling" .Values.services.docs }}
+      {{- include "plane.podScheduling" (dict "svc" .Values.services.docs "root" $) }}
       {{- include "plane.podSpread" (dict "svc" .Values.services.docs "app" "docs" "root" .) }}
       {{- include "plane.podSecurityContext" . }}
       containers:
       - name: {{ .Release.Name }}-docs
         {{- include "plane.containerSecurityContext" . }}
         imagePullPolicy: {{ .Values.services.docs.pullPolicy | default "IfNotPresent" }}
+        {{- /* Not plane.image: docs has its own version tag and no -fips build, so fips.enabled
+             leaves this image as-is. It serves static pages and does no cryptography of its own. */}}
         image: {{ .Values.services.docs.image | default "makeplane/plane-docs-commercial" }}:{{ .Values.services.docs.version | default "v3.0.0" }}
         ports:
         - containerPort: 8080
