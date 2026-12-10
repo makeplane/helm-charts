@@ -189,7 +189,7 @@ spec:
             path: /
             pathType: Prefix
     {{- end }}
-    {{- if and .Values.services.docs.enabled .Values.ingress.docsHost }}
+    {{- if and (.Values.services.docs | default dict).enabled .Values.ingress.docsHost }}
     - host: {{ .Values.ingress.docsHost }}
       http:
         paths:
@@ -212,7 +212,7 @@ spec:
       {{- if and .Values.services.rabbitmq.local_setup .Values.ingress.rabbitmqHost }}
       - {{ .Values.ingress.rabbitmqHost | quote }}
       {{ end }}
-      {{- if and .Values.services.docs.enabled .Values.ingress.docsHost }}
+      {{- if and (.Values.services.docs | default dict).enabled .Values.ingress.docsHost }}
       - {{ .Values.ingress.docsHost | quote }}
       {{ end }}
       secretName: {{ .Values.ssl.tls_secret_name }}
@@ -226,7 +226,7 @@ spec:
       {{- if and .Values.services.rabbitmq.local_setup .Values.ingress.rabbitmqHost }}
       - {{ .Values.ingress.rabbitmqHost | quote }}
       {{ end }}
-      {{- if and .Values.services.docs.enabled .Values.ingress.docsHost }}
+      {{- if and (.Values.services.docs | default dict).enabled .Values.ingress.docsHost }}
       - {{ .Values.ingress.docsHost | quote }}
       {{ end }}
       secretName: {{ .Release.Name }}-ssl-cert
