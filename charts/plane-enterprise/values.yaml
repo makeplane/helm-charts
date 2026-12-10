@@ -1234,6 +1234,10 @@ external_secrets:
 # Stakater Reloader
 # ============================================================
 global:
+  # Pull every Docker Hub image this chart uses from this mirror instead, e.g. harbor.example.com/dockerhub.
+  # Names and tags are kept (official images get library/); images on another registry are left alone.
+  imageRegistry: ""
+
   # Pre-3.1 behaviour: stamp every pod template with the current timestamp so that
   # `helm upgrade` restarts every workload whether or not anything changed. The
   # chart now annotates pods with a checksum of the config it renders instead, so

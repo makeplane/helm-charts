@@ -56,7 +56,7 @@ spec:
     spec:
       {{- include "plane.podScheduling" (dict "svc" .Values.services.minio "root" $) }}
       containers:
-      - image: {{ .Values.services.minio.image }}
+      - image: {{ include "plane.imageRef" (dict "image" .Values.services.minio.image "key" "services.minio.image" "root" $) }}
         imagePullPolicy: {{ .Values.services.minio.pullPolicy | default "IfNotPresent" }}
         name: {{ .Release.Name }}-minio
         stdin: true
@@ -122,12 +122,12 @@ spec:
       restartPolicy: OnFailure
       initContainers:
         - name: init
-          image: {{ .Values.services.minio.init_image | default "busybox:1.38.0" }}
+          image: {{ include "plane.imageRef" (dict "image" .Values.services.minio.init_image "default" "busybox:1.38.0" "key" "services.minio.init_image" "root" $) }}
           imagePullPolicy: IfNotPresent
           command: ['sh', '-c', "until nslookup  {{ .Release.Name }}-minio.{{ .Release.Namespace }}.svc.{{ .Values.env.default_cluster_domain | default "cluster.local" }}; do echo waiting for  {{ .Release.Name }}-minio; sleep 2; done"]
       containers:
         - name: {{ .Release.Name }}-minio-bucket
-          image: {{ .Values.services.minio.image_mc }}
+          image: {{ include "plane.imageRef" (dict "image" .Values.services.minio.image_mc "key" "services.minio.image_mc" "root" $) }}
           imagePullPolicy: {{ .Values.services.minio.pullPolicy | default "IfNotPresent" }}
           command:
             - /bin/sh

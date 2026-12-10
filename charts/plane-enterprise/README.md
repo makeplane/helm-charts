@@ -853,6 +853,49 @@ the bundled datastores off. Three things to know before you use it:
 | dockerRegistry.loginid       |                      |    No    | Login ID / Username for the docker registry. Only used when `dockerRegistry.existingSecret` is empty.                                                                                                                                                                                                                               |
 | dockerRegistry.password      |                      |    No    | Password or Token for the docker registry. Only used when `dockerRegistry.existingSecret` is empty.                                                                                                                                                                                                                                 |
 
+### Image registry mirror (chart 3.15.0 and later)
+
+| Setting               | Default | Required | Description                                                                                                                                                                                                                                          |
+| --------------------- | :-----: | :------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| global.imageRegistry  |   ""    |    No    | Pull every Docker Hub image this chart uses from this registry instead, e.g. a Harbor proxy cache. Image names and tags are kept, so a chart upgrade brings the new tags with no edits. Images that already name another registry are left as they are. |
+
+```yaml
+global:
+  imageRegistry: harbor.internal/docker.io
+```
+
+```
+makeplane/backend-commercial (planeVersion v4.1.4) → harbor.internal/docker.io/makeplane/backend-commercial:v4.1.4
+makeplane/drawio:v2.6.0                            → harbor.internal/docker.io/makeplane/drawio:v2.6.0
+postgres:15.7-alpine                               → harbor.internal/docker.io/library/postgres:15.7-alpine
+docker.io/pgsty/silo:RELEASE.…                     → harbor.internal/docker.io/pgsty/silo:RELEASE.…
+busybox:1.38.0 (init containers)                   → harbor.internal/docker.io/library/busybox:1.38.0
+```
+
+- Docker Hub official images (`postgres`, `rabbitmq`, `busybox`) get `library/`, which is where Harbor and other Docker Hub proxy caches serve them.
+- `fips.enabled` still switches to the `-fips` images; they move to the mirror too.
+- Pull credentials still come from `dockerRegistry` or your own `imagePullSecrets`.
+
+**Per-service image blocks and digests.** Every `services.<svc>.image` (and `image_mc`, `init_image`) still takes the one-line form, and also accepts a block:
+
+```yaml
+services:
+  api:
+    image:
+      repository: makeplane/backend-commercial
+      digest: sha256:<digest>          # the tag still comes from planeVersion
+  drawio:
+    image:
+      registry: registry.corp.example  # a registry here overrides global.imageRegistry
+      repository: tools/drawio
+      tag: v2.6.0
+```
+
+- Fields you leave out fall back to the chart default; the Plane images take their tag from `planeVersion`. The third-party images in `values.yaml` (postgres, redis, rabbitmq, opensearch, minio) need `repository` and `tag` or `digest` in a block.
+- A digest pins the exact image and also works in the one-line form: `makeplane/drawio:v2.6.0@sha256:<digest>`. With `fips.enabled`, pin the digest of the `-fips` image.
+- With `fips.enabled`, `-fips` is added to a block with no `registry` whose `repository` is the chart default. A block that sets `registry` is used as-is, like a one-line override.
+- Helm prints one `destination for … is a table` line for each block whose chart default is a one-line string. It is informational; the block is used.
+
 ### Postgres
 
 | Setting                             |       Default        | Required | Description                                                                                                                                                                                                                                                                                                                                                                             |

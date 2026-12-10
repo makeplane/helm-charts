@@ -142,7 +142,7 @@ data:
   {{- end }}
 
   {{- /* In-app documentation links follow DOCS_BASE_URL; unset keeps docs.plane.so. */}}
-  {{- if and .Values.services.docs.enabled .Values.ingress.docsHost }}
+  {{- if and (.Values.services.docs | default dict).enabled .Values.ingress.docsHost }}
   DOCS_BASE_URL: "{{ ternary "https" "http" (eq (include "plane.tlsEnabled" .) "true") }}://{{ .Values.ingress.docsHost }}"
   {{- else if .Values.env.docs_remote_url }}
   DOCS_BASE_URL: {{ .Values.env.docs_remote_url | quote }}

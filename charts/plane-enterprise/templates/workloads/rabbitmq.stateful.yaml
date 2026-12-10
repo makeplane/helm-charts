@@ -45,7 +45,7 @@ spec:
     spec:
       {{- include "plane.podScheduling" (dict "svc" .Values.services.rabbitmq "root" $) }}
       containers:
-      - image: {{ .Values.services.rabbitmq.image }}
+      - image: {{ include "plane.imageRef" (dict "image" .Values.services.rabbitmq.image "key" "services.rabbitmq.image" "root" $) }}
         imagePullPolicy: {{ .Values.services.rabbitmq.pullPolicy | default "IfNotPresent" }}
         name: {{ .Release.Name }}-rabbitmq
         stdin: true
