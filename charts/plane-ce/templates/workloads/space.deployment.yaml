@@ -47,7 +47,7 @@ spec:
       containers:
       - name: {{ .Release.Name }}-space
         imagePullPolicy: {{ .Values.space.pullPolicy | default "Always" }}
-        image: {{ .Values.space.image | default "artifacts.plane.so/makeplane/plane-space" }}:{{ .Values.planeVersion }}
+        image: {{ include "plane.image" (dict "image" .Values.space.image "default" "artifacts.plane.so/makeplane/plane-space" "root" $) }}
         stdin: true
         tty: true
         resources:

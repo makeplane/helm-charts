@@ -166,6 +166,34 @@ The default value is `"traefik"`. If you previously relied on the implicit defau
 | planeVersion | v1.5.1  |   Yes    |             |
 | rolloutOnUpgrade | auto |       | When `helm upgrade` restarts pods. Every workload carries `checksum/config`, a hash of the config this chart renders for it, so a change to the image tag, the pod spec or that config restarts it and nothing else does. `auto` also restarts on every upgrade when the image tag isn't a release version (doesn't start with `1.2` or `v1.2`, e.g. `stable`, `latest`, a branch tag), because a hash can't see a new build pushed under the same tag. `always` restarts every workload on every upgrade (the behaviour before 1.9.0); `never` restarts only on a tag, spec or config change. |
 
+### Image registry mirror and digests (chart 1.9.4 and later)
+
+| Setting | Default | Required | Description |
+| --------------------- | :-----: | :------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| global.imageRegistry | "" | No | Pull every Docker Hub image this chart uses from this registry instead, e.g. a Harbor proxy cache. Image names and tags are kept; images that already name another registry (including `artifacts.plane.so`) are left as they are. |
+
+```yaml
+global:
+  imageRegistry: harbor.internal/docker.io
+```
+
+**Per-component image blocks and digests.** Every `*.image` (and `minio.image_mc`, `minio.init_image`) still takes the one-line form, and also accepts a block:
+
+```yaml
+api:
+  image:
+    repository: artifacts.plane.so/makeplane/plane-backend
+    digest: sha256:<digest>          # the tag still comes from planeVersion
+postgres:
+  image: postgres:15.7-alpine@sha256:<digest>
+```
+
+- Fields you leave out fall back to the chart default; Plane app images take their tag from `planeVersion`.
+- A digest pins the exact image and also works in the one-line form: `artifacts.plane.so/makeplane/plane-backend:v1.5.1@sha256:<digest>`.
+- Before 1.9.4 the chart always appended `:planeVersion` to Plane app images, so a digested override became `…@sha256:…:v1.5.1` and failed to pull. Digests now work without kustomize/post-processing.
+- A `registry` set in the block overrides `global.imageRegistry`.
+- Helm prints one `destination for … is a table` line for each block whose chart default is a one-line string. It is informational; the block is used.
+
 ### Postgress DB Setup
 
 | Setting                    |              Default              | Required | Description                                                                                                                                                                                                                                                                                                                                                                             |
