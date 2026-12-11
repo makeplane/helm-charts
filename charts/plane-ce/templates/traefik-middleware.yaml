@@ -26,8 +26,8 @@ metadata:
 spec:
   redirectRegex:
     # Match any scheme (web or websecure); relative Location keeps the browser's
-    # scheme when TLS ends in front of Traefik.
-    regex: "^[a-z]+://[^/]+/(god-mode|spaces|live)$"
-    replacement: "/${1}/"
+    # scheme when TLS ends in front of Traefik. Preserve an optional query string.
+    regex: "^[a-z]+://[^/]+/(god-mode|spaces|live)(\\?.*)?$"
+    replacement: "/${1}/${2}"
     permanent: false
 {{- end }}
