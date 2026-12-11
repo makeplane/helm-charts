@@ -31,6 +31,7 @@ metadata:
   {{- include "plane.labelsAndAnnotations" (dict "context" $ "values" .Values.services.runner) }}
 spec:
   replicas: {{ .Values.services.runner.replicas | default 1}}
+  {{- include "plane.rollingUpdateStrategy" . | nindent 2 }}
   selector:
     matchLabels:
       app.name: {{ .Release.Namespace }}-{{ .Release.Name }}-runner
@@ -40,16 +41,24 @@ spec:
       labels:
         app.name: {{ .Release.Namespace }}-{{ .Release.Name }}-runner
         {{- include "plane.commonLabels" $ | nindent 8 }}
+        {{- include "plane.serviceAccountPodLabels" . }}
       annotations:
-        timestamp: {{ now | quote }}
+        {{- include "plane.podAnnotations" . | nindent 8 }}
     spec:
-      {{- include "plane.podScheduling" .Values.services.runner }}
+      {{- include "plane.podScheduling" (dict "svc" .Values.services.runner "root" $) }}
+      {{- include "plane.podSpread" (dict "svc" .Values.services.runner "app" "runner" "root" .) }}
       {{- include "plane.podSecurityContext" . }}
+      {{- with (include "plane.s3CAPodSpec" (dict "root" $ "image" (include "plane.image" (dict "image" .Values.services.runner.image "default" "makeplane/node-runner-commercial" "root" $)) "pullPolicy" (.Values.services.runner.pullPolicy | default "Always"))) }}
+{{ . | indent 6 }}
+      {{- end }}
       containers:
       - name: {{ .Release.Name }}-runner
         {{- include "plane.containerSecurityContext" . }}
         imagePullPolicy: {{ .Values.services.runner.pullPolicy | default "Always" }}
-        image: {{ .Values.services.runner.image | default "makeplane/node-runner-commercial" }}:{{ .Values.planeVersion }}
+        image: {{ include "plane.image" (dict "image" .Values.services.runner.image "default" "makeplane/node-runner-commercial" "root" $) }}
+        {{- with (include "plane.s3CAVolumeMounts" .) }}
+{{ . | indent 8 }}
+        {{- end }}
         stdin: true
         tty: true
         resources:
@@ -73,11 +82,22 @@ spec:
           - secretRef:
               name: {{ if not (empty .Values.external_secrets.runner_env_existingSecret) }}{{ .Values.external_secrets.runner_env_existingSecret }}{{ else }}{{ .Release.Name }}-runner-secrets{{ end }}
               optional: false
-        {{- if .Values.extraEnv }}
+          {{- /* LAST in envFrom, deliberately: envFrom is later-source-wins, so these must
+                 follow app_env/silo_env/live_env. Those may carry their own copy of a key a
+                 group hook owns, and first would let the stale copy win on one workload but
+                 not another -- the app and live copies of LIVE_SERVER_SECRET_KEY must agree
+                 or live-server auth fails with nothing logged. */}}
+          {{- include "plane.appKeysSecretRef" . }}
+        {{- if or .Values.extraEnv (include "plane.s3CAEnabled" .) }}
         env:
+          {{- with (include "plane.s3CAEnvVars" .) }}
+{{ . | indent 10 }}
+          {{- end }}
+          {{- if .Values.extraEnv }}
           {{- toYaml .Values.extraEnv | nindent 10 }}
+          {{- end }}
         {{- end }}
-      serviceAccount: {{ .Release.Name }}-srv-account
-      serviceAccountName: {{ .Release.Name }}-srv-account
+      serviceAccount: {{ include "plane.serviceAccountName" . }}
+      serviceAccountName: {{ include "plane.serviceAccountName" . }}
 ---
 {{- end }}

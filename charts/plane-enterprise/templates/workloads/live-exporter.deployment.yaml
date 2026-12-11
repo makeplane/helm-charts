@@ -1,0 +1,80 @@
+
+{{- if .Values.services.live_exporter.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: {{ .Release.Namespace }}
+  name: {{ .Release.Name }}-live-exporter-wl
+  {{- include "plane.labelsAndAnnotations" (dict "context" $ "values" .Values.services.live_exporter) }}
+spec:
+  replicas: {{ .Values.services.live_exporter.replicas | default 1 }}
+  selector:
+    matchLabels:
+      app.name: {{ .Release.Namespace }}-{{ .Release.Name }}-live-exporter
+  template:
+    metadata:
+      namespace: {{ .Release.Namespace }}
+      labels:
+        app.name: {{ .Release.Namespace }}-{{ .Release.Name }}-live-exporter
+        {{- include "plane.commonLabels" $ | nindent 8 }}
+        {{- include "plane.serviceAccountPodLabels" . }}
+      annotations:
+        {{- include "plane.podAnnotations" . | nindent 8 }}
+    spec:
+      {{- include "plane.podScheduling" (dict "svc" .Values.services.live_exporter "root" $) }}
+      {{- include "plane.podSpread" (dict "svc" .Values.services.live_exporter "app" "live-exporter" "root" .) }}
+      {{- include "plane.podSecurityContext" . }}
+      {{- with (include "plane.s3CAPodSpec" (dict "root" $ "image" (include "plane.image" (dict "image" .Values.services.live_exporter.image "default" "makeplane/live-commercial" "root" $)) "pullPolicy" (.Values.services.live_exporter.pullPolicy | default "Always"))) }}
+{{ . | indent 6 }}
+      {{- end }}
+      containers:
+      - name: {{ .Release.Name }}-live-exporter
+        {{- include "plane.containerSecurityContext" . }}
+        imagePullPolicy: {{ .Values.services.live_exporter.pullPolicy | default "Always" }}
+        image: {{ include "plane.image" (dict "image" .Values.services.live_exporter.image "default" "makeplane/live-commercial" "root" $) }}
+        {{- with (include "plane.s3CAVolumeMounts" .) }}
+{{ . | indent 8 }}
+        {{- end }}
+        stdin: true
+        tty: true
+        resources:
+          requests:
+            memory: {{ .Values.services.live_exporter.memoryRequest | default "256Mi" | quote }}
+            cpu: {{ .Values.services.live_exporter.cpuRequest | default "100m" | quote }}
+          limits:
+            memory: {{ .Values.services.live_exporter.memoryLimit | default "2000Mi" | quote }}
+            cpu: {{ .Values.services.live_exporter.cpuLimit | default "1000m" | quote }}
+        envFrom:
+          - configMapRef:
+              name: {{ .Release.Name }}-live-vars
+              optional: false
+          - secretRef:
+              name: {{ if not (empty .Values.external_secrets.live_env_existingSecret) }}{{ .Values.external_secrets.live_env_existingSecret }}{{ else }}{{ .Release.Name }}-live-secrets{{ end }}
+              optional: false
+          {{- with (include "plane.otel.envFrom" $) }}{{ . | nindent 10 }}{{- end }}
+          {{- /* Same image and env check as live, which exits without LIVE_SERVER_SECRET_KEY;
+                 with app_keys set the live Secret no longer carries it. Last, as on live. */}}
+          {{- include "plane.appKeysSecretRef" . }}
+        env:
+          {{- with (include "plane.s3CAEnvVars" .) }}
+{{ . | indent 10 }}
+          {{- end }}
+          - name: LIVE_MODE
+            value: "exporter"
+          {{/* The export worker is the whole reason the broker credential matters here, and it
+               had no credential helper at all — it inherited whatever AMQP_URL the live Secret
+               carried, which the mirror blanks on purpose. Redis comes too: the exporter shares
+               live's RedisManager for job state. */}}
+          {{- with (include "plane.rabbitmqCredsEnv" .) }}
+{{ trim . | indent 10 }}
+          {{- end }}
+          {{- with (include "plane.redisCredsEnv" .) }}
+{{ trim . | indent 10 }}
+          {{- end }}
+          {{- with (include "plane.otel.serviceEnv" (dict "ctx" $ "service" "live-exporter")) }}{{ . | nindent 10 }}{{- end }}
+          {{- if .Values.extraEnv }}
+          {{- toYaml .Values.extraEnv | nindent 10 }}
+          {{- end }}
+      serviceAccount: {{ include "plane.serviceAccountName" . }}
+      serviceAccountName: {{ include "plane.serviceAccountName" . }}
+{{- end }}

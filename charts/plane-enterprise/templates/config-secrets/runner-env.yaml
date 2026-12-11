@@ -8,7 +8,12 @@ metadata:
   labels:
     {{- include "plane.commonLabels" $ | nindent 4 }}
 stringData:
-  RUNNER_HMAC_SECRET_KEY: {{ .Values.env.runner_envs.hmac_secret_key | default "" | quote }}
+  {{- if empty .Values.external_secrets.app_keys_existingSecret }}
+  {{/* The API is the verifying side of this HMAC, so this Secret is mounted on the
+       api-family workloads too — see runner.deployment.yaml and api.deployment.yaml. */}}
+  {{- include "plane.runnerHmacResolve" . }}
+  RUNNER_HMAC_SECRET_KEY: {{ .Values._planeRunnerHmac.value | quote }}
+  {{- end }}
 {{- end }}
 ---
 {{- if .Values.services.runner.enabled }}

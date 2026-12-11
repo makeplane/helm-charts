@@ -7,9 +7,9 @@ metadata:
   name: {{ .Release.Name }}-ingress
   labels:
     {{- include "plane.commonLabels" $ | nindent 4 }}
-  {{- if gt (len .Values.ingress.ingress_annotations) 0 }}
+  {{- with .Values.ingress.ingress_annotations }}
   annotations:
-    {{- range $key, $value := .Values.ingress.ingress_annotations }}
+    {{- range $key, $value := . }}
     {{ $key }}: {{ $value | quote }}
     {{- end }}
   {{- end }}
@@ -39,6 +39,13 @@ spec:
                   number: 8000
                 name: {{ .Release.Name }}-api
             path: /auth
+            pathType: Prefix
+          - backend:
+              service:
+                port:
+                  number: 8000
+                name: {{ .Release.Name }}-api
+            path: /static/
             pathType: Prefix
           - backend:
               service:

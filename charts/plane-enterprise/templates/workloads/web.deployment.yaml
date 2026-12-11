@@ -39,22 +39,24 @@ spec:
       labels:
         app.name: {{ .Release.Namespace }}-{{ .Release.Name }}-web
         {{- include "plane.commonLabels" $ | nindent 8 }}
+        {{- include "plane.serviceAccountPodLabels" . }}
       annotations:
-        timestamp: {{ now | quote }}
+        {{- include "plane.podAnnotations" . | nindent 8 }}
     spec:
-      {{- include "plane.podScheduling" .Values.services.web }}
-      {{- include "plane.podSecurityContext" . }}
+      {{- include "plane.podScheduling" (dict "svc" .Values.services.web "root" $) }}
+      {{- include "plane.podSpread" (dict "svc" .Values.services.web "app" "web" "root" .) }}
+      {{- include "plane.podSecurityContextRootGroup" (dict "root" . "ownerUid" (include "plane.nginxImageUid" .)) }}
       containers:
       - name: {{ .Release.Name }}-web
         {{- include "plane.containerSecurityContext" . }}
         imagePullPolicy: {{ .Values.services.web.pullPolicy | default "Always" }}
-        image: {{ .Values.services.web.image | default "makeplane/web-commercial" }}:{{ .Values.planeVersion }}
+        image: {{ include "plane.image" (dict "image" .Values.services.web.image "default" "makeplane/web-commercial" "root" $) }}
         stdin: true
         tty: true
         resources:
           requests:
-            memory: {{ .Values.services.web.memoryRequest | default "50Mi" | quote }}
-            cpu: {{ .Values.services.web.cpuRequest | default "50m" | quote }}
+            memory: {{ .Values.services.web.memoryRequest | default "128Mi" | quote }}
+            cpu: {{ .Values.services.web.cpuRequest | default "100m" | quote }}
           limits:
             memory: {{ .Values.services.web.memoryLimit  | default "1000Mi" | quote }}
             cpu: {{ .Values.services.web.cpuLimit | default "500m" | quote}}
@@ -62,5 +64,5 @@ spec:
         env:
           {{- toYaml .Values.extraEnv | nindent 10 }}
         {{- end }}
-      serviceAccount: {{ .Release.Name }}-srv-account
-      serviceAccountName: {{ .Release.Name }}-srv-account
+      serviceAccount: {{ include "plane.serviceAccountName" . }}
+      serviceAccountName: {{ include "plane.serviceAccountName" . }}

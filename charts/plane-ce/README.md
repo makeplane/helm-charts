@@ -44,7 +44,7 @@
        helm upgrade --install plane-app makeplane/plane-ce \
            --create-namespace \
            --namespace plane-ce \
-           --set planeVersion=v1.4.1 \
+           --set planeVersion=v1.5.1 \
            --set ingress.appHost="plane.example.com" \
            --set ingress.minioHost="plane-minio.example.com" \
            --set ingress.rabbitmqHost="plane-mq.example.com" \
@@ -163,7 +163,8 @@ The default value is `"traefik"`. If you previously relied on the implicit defau
 
 | Setting      | Default | Required | Description |
 | ------------ | :-----: | :------: | ----------- |
-| planeVersion | v1.4.1  |   Yes    |             |
+| planeVersion | v1.5.1  |   Yes    |             |
+| rolloutOnUpgrade | auto |       | When `helm upgrade` restarts pods. Every workload carries `checksum/config`, a hash of the config this chart renders for it, so a change to the image tag, the pod spec or that config restarts it and nothing else does. `auto` also restarts on every upgrade when the image tag isn't a release version (doesn't start with `1.2` or `v1.2`, e.g. `stable`, `latest`, a branch tag), because a hash can't see a new build pushed under the same tag. `always` restarts every workload on every upgrade (the behaviour before 1.9.0); `never` restarts only on a tag, spec or config change. |
 
 ### Postgress DB Setup
 
@@ -231,12 +232,14 @@ The default value is `"traefik"`. If you previously relied on the implicit defau
 | Setting                      |              Default              | Required | Description                                                                                                                                                                                                                                                                                                                                              |
 | ---------------------------- | :-------------------------------: | :------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | minio.local_setup            |               true                |          | Plane uses `minio` as the default file storage drive. This storage can be hosted within kubernetes as part of helm chart deployment or can be used as hosted service remotely (e.g. aws S3 or similar services). Set this to `true` when you choose to setup stateful deployment of `postgres`. Mark it as `false` when using a remotely hosted database |
-| minio.image                  |        minio/minio:latest         |          | Using this key, user must provide the docker image name to setup the stateful deployment of `minio`. (must be set when `minio.local_setup=true`)                                                                                                                                                                                                         |
-| minio.image_mc               |          minio/mc:latest          |          | Using this key, user must provide the docker image name to setup the job deployment of `minio client`. (must be set when `minio.local_setup=true`)                                                                                                                                                                                              |
+| minio.image | docker.io/pgsty/silo:RELEASE.2026-09-16T00-00-00Z | | Using this key, user must provide the docker image name to setup the stateful deployment of `minio`. (must be set when `minio.local_setup=true`) |
+| minio.image_mc | docker.io/pgsty/mc:RELEASE.2026-09-16T00-00-00Z | | Using this key, user must provide the docker image name to setup the job deployment of `minio client`. (must be set when `minio.local_setup=true`) |
+| minio.init_image             |              busybox              |          | Using this key, user must provide the docker image name used by the init container of the `minio client` job, which waits for `minio` to become resolvable. (must be set when `minio.local_setup=true`)                                                                                                                                                    |
 | minio.pullPolicy             |           IfNotPresent            |          | Using this key, user can set the pull policy for the stateful deployment of `minio`. (must be set when `minio.local_setup=true`)                                                                                                                                                                                                                         |
 | minio.volumeSize             |                5Gi                |          | While setting up the stateful deployment, while creating the persistant volume, volume allocation size need to be provided. This key helps you set the volume allocation size. Unit of this value must be in Mi (megabyte) or Gi (gigabyte)                                                                                                              |
 | minio.root_user              |               admin               |          | Storage credentials are requried to access the hosted stateful deployment of `minio`. Use this key to set the username for the stateful deployment.                                                                                                                                                                                                      |
-| minio.root_password          |             password              |          | Storage credentials are requried to access the hosted stateful deployment of `minio`. Use this key to set the password for the stateful deployment.                                                                                                                                                                                                      |
+| minio.root_password          |                                   |          | Root password of the bundled `minio`, also used by the app. Empty keeps the password this release already has; a first `helm install` generates one. An upgrade never changes it, and renders without cluster access (`helm template`, GitOps) use the old `password`, so set it there with `openssl rand -hex 20` (MinIO accepts at most 40 characters). Changing it on a running install is safe: `minio` and the app restart with the new value and every file stays. |
+| minio.anonymous_object_read  |               true                |          | `true` lets anonymous clients download a file by its path, which links written before Plane's v2 asset endpoints (v0.23) still need. Listing the bucket is never allowed. `false` turns public reads off completely. |
 | minio.env.minio_endpoint_ssl |               false               |          | (Optional) Env to enforce HTTPS when connecting to minio uploads bucket                                                                                                                                                                                                                                                                                  |
 | env.docstore_bucket          |              uploads              |   Yes    | Storage bucket name is required as part of configuration. This is where files will be uploaded irrespective of if you are using `Minio` or external `S3` (or compatible) storage service                                                                                                                                                                 |
 | env.doc_upload_size_limit    |              5242880              |   Yes    | Document Upload Size Limit (default to 5Mb)                                                                                                                                                                                                                                                                                                              |
@@ -251,6 +254,15 @@ The default value is `"traefik"`. If you previously relied on the implicit defau
 | minio.affinity               |                {}                 |          | This key allows you to set the affinity rules for the stateful deployment of `minio`. This is useful when you want to control how pods are scheduled on nodes in your Kubernetes cluster.                                                                                                                                                                |
 | minio.labels | {} |  | This key allows you to set custom labels for the stateful deployment of `minio`. This is useful for organizing and selecting resources in your Kubernetes cluster. |
 | minio.annotations | {} |  | This key allows you to set custom annotations for the stateful deployment of `minio`. This is useful for adding metadata or configuration hints to your resources. |
+
+#### Bundled MinIO: login and public reads
+
+The ingress forwards `/<env.docstore_bucket>` to MinIO's S3 API, because the browser downloads files with signed URLs on the app host. That makes the MinIO login usable from outside the cluster.
+
+- **Password.** Since 1.9.3, while `minio.root_password` is empty, an upgrade keeps the password that `<release>-doc-store-secrets` already holds. A release installed with an older chart and no password set holds `password`, the old default, and `NOTES.txt` warns while it does. When there is none to keep, the chart generates one: on a first `helm install`, and on an upgrade that switches from external storage to the bundled MinIO. Setting `minio.root_password` replaces the password on that upgrade, so to rotate it, set it (`openssl rand -hex 20`) and upgrade. MinIO keeps every file across a password change, and the chart restarts MinIO and the app with the new value. Anything else that uses the MinIO login (backup jobs, scripts, the console) needs the new value too.
+- **Renders without cluster access.** `helm template`, `--dry-run=client` and GitOps renderers can neither read a stored password nor keep a generated one, so they render `password` unless `minio.root_password` is set, and fail instead with `env.requireExplicitSecrets: true`. `helm install --create-namespace` checks for the `kube-system` Namespace to tell a live install from an offline render, so its installer needs `get` on Namespaces; without it the install fails, and you must set `minio.root_password`.
+- **Public reads.** The bucket Job used to run `mc anonymous set download`, which let anyone list and download the whole bucket. It now allows only downloading a file by its path, which old direct links from before Plane's v2 asset endpoints still need, and never listing. Set `minio.anonymous_object_read: false` to turn public reads off completely. Set it here rather than with `mc`: the Job re-applies the policy on every upgrade.
+- **Upgrading to 1.9.3** restarts the MinIO pod once (it gains a `checksum/doc-store` annotation), so file uploads and downloads pause for the few seconds MinIO takes to start.
 
 
 ### Web Deployment
@@ -340,6 +352,7 @@ The default value is `"traefik"`. If you previously relied on the implicit defau
 | env.sentry_dsn         |                                            |          | (optional) API service deployment comes with some of the preconfigured integration. Sentry is one among those. Here user can set the Sentry provided DSN for this integration.                                  |
 | env.sentry_environment |                                            |          | (optional) API service deployment comes with some of the preconfigured integration. Sentry is one among those. Here user can set the Sentry environment name (as configured in Sentry) for this integration.    |
 | env.api_key_rate_limit |                 60/minute                  |          | (optional) User can set the maximum number of requests the API can handle in a given time frame.                                                                                                                |
+| env.enable_drf_spectacular |                   false                    |          | When set to `true`, enables the drf-spectacular OpenAPI schema and Swagger UI at `/api/schema/swagger-ui/` (`ENABLE_DRF_SPECTACULAR`).                                                                          |
 | api.assign_cluster_ip  |                   false                    |          | Set it to `true` if you want to assign `ClusterIP` to the service                                                                                                                                               |
 | api.nodeSelector       |                     {}                     |          | This key allows you to set the node selector for the deployment of `api`. This is useful when you want to run the deployment on specific nodes in your Kubernetes cluster.                                      |
 | api.tolerations        |                     []                     |          | This key allows you to set the tolerations for the deployment of `api`. This is useful when you want to run the deployment on nodes with specific taints in your Kubernetes cluster.                            |
@@ -397,13 +410,15 @@ The default value is `"traefik"`. If you previously relied on the implicit defau
 | ssl.email                   |                    <plane@example.com>                    |          | Certificate generation authority needs a valid email id before generating certificate. Required when `ssl.createIssuer=true`                                                                                                                                                                                                                                                                                              |
 | ssl.generateCerts           |                           false                           |          | After creating the issuers, user can still not create the certificate untill sure of configuration. Setting this to `true` will try to generate SSL certificate and associate with ingress. Applicable only when `ingress.enabled=true` and `ssl.createIssuer=true`                                                                                                                                                       |
 | ssl.tls_secret_name         |                                                           |          | If you have a custom TLS secret name, set this to the name of the secret. Applicable only when `ingress.enabled=true` and `ssl.createIssuer=false`                                                                                                                                                                                                                                                                        |
+| ssl.externalTermination     |                           false                           |          | Set `true` when TLS is terminated **in front of** Plane and this chart manages no certificate — a cloud load balancer, Cloudflare, a service mesh, or a Traefik entrypoint carrying its own cert. Renders `WEB_URL` as `https://` and emits **no** `tls:` block. Does not move the Traefik entrypoint; see [TLS options](#tls-options-choosing-how-https-is-handled), option 4a/4b. |
+| ingress.traefik.entryPoints |                           `[]`                            |          | Traefik entrypoints the `IngressRoute`s attach to. Empty (default) derives them from your TLS settings: `websecure` when this chart terminates TLS, otherwise `web`. Set explicitly if your Traefik renamed the defaults, to serve both schemes, or to select `websecure` for option 4b. A bare string is accepted. **Only used when `ingressClass` starts with `traefik`.** |
 
 #### Using Traefik as the ingress controller
 
 When `ingress.ingressClass` starts with `traefik`, the chart deploys native Traefik CRDs instead of a standard `Ingress` resource:
 
-- **`IngressRoute`** (`traefik.io/v1alpha1`) — routes traffic to each Plane service via `Host` + `PathPrefix` rules on the `websecure` entrypoint. Specific paths (`/god-mode`, `/api`, …) use a higher priority than the catch-all `/` route.
-- **`Middleware`** (`traefik.io/v1alpha1`) — request body size limit on every route, plus a temporary redirect that adds a trailing slash for `/god-mode`, `/spaces`, and `/live` (required by those SPAs' React Router basenames).
+- **`IngressRoute`** (`traefik.io/v1alpha1`) — routes traffic to each Plane service via `Host` + `PathPrefix` rules, on the entrypoint derived from your TLS settings (see [TLS options](#tls-options-choosing-how-https-is-handled)). Specific paths (`/god-mode`, `/api`, …) use a higher priority than the catch-all `/` route.
+- **`Middleware`** (`traefik.io/v1alpha1`) — request body size limit on every route (default 5 MiB, configurable via `ingress.traefik.maxRequestBodyBytes`), plus a temporary redirect that adds a trailing slash for `/god-mode`, `/spaces`, and `/live` (required by those SPAs' React Router basenames).
 
 This requires the Traefik Helm chart to be installed with `providers.kubernetesCRD.enabled=true` (enabled by default in Traefik v3), as shown in the pre-requisites above.
 
@@ -419,25 +434,225 @@ ingress:
   ingressClass: 'nginx'
 ```
 
-**TLS**
+#### TLS options: choosing how HTTPS is handled
 
-The `IngressRoute` always references a TLS secret. Provide it via `ssl.tls_secret_name`, or let cert-manager generate it by setting `ssl.createIssuer=true` and `ssl.generateCerts=true` (the chart will create the secret named `<release>-ssl-cert` automatically).
+TLS is **optional**. Your `ssl.*` settings drive two *separate* derivations —
+separate because "users are on HTTPS" and "this chart holds the certificate" are
+different facts:
+
+1. whether a `tls:` block is emitted, and which Traefik entrypoint the
+   `IngressRoute`s bind to — both from whether **this chart** terminates TLS;
+2. the scheme of `WEB_URL`, the URL Plane is told about itself.
+   (`CORS_ALLOWED_ORIGINS` always lists both schemes and is unaffected.)
+
+Find the row that matches your environment:
+
+| Your setup | Set | Entrypoint | `tls:` block | `WEB_URL` |
+| --- | --- | :---: | :---: | :---: |
+| No certificate yet — trial, internal network | *nothing* (default) | `web` | — | `http://` |
+| You already hold a TLS Secret | `ssl.tls_secret_name` | `websecure` | your Secret | `https://` |
+| Let cert-manager issue one | `ssl.createIssuer` + `ssl.generateCerts` | `websecure` | `<release>-ssl-cert` | `https://` |
+| TLS terminated upstream (ALB, NLB TLS listener, Cloudflare) | `ssl.externalTermination: true` | `web` | — | `https://` |
+| TLS terminated by Traefik's own entrypoint | `ssl.externalTermination: true` + `ingress.traefik.entryPoints: ['websecure']` | `websecure` | — | `https://` |
+
+Only the `tls:` block requires a Secret this chart can actually see, which is why
+the last two rows emit none — the chart never names a Secret it does not create.
+
+Note the last two rows share a scheme but need **opposite entrypoints**: an
+upstream terminator forwards cleartext, which arrives on `web`, whereas a Traefik
+entrypoint carrying its own certificate serves TLS on `websecure`. That is why
+`ssl.externalTermination` sets the URL scheme only and never moves the
+entrypoint.
+
+All three `IngressRoute`s the chart can emit — the app, the MinIO console
+(`ingress.minioHost`) and the RabbitMQ console (`ingress.rabbitmqHost`) — follow
+the same derivation.
+
+##### Option 1 — No TLS, plain HTTP
+
+The default. Nothing to set; leave the `ssl` block alone:
+
+```yaml
+ingress:
+  enabled: true
+  ingressClass: traefik
+  appHost: plane.example.com
+```
+
+Renders `entryPoints: ['web']`, no `tls:` block, and `WEB_URL: "http://plane.example.com"`.
+Good for a trial, an internal network, or while you are still sorting out DNS and
+certificates. See the [caveat](#caveat-check-your-traefik-entrypoints-before-relying-on-plain-http)
+below before relying on it.
+
+##### Option 2 — Bring your own certificate
+
+You already hold a `kubernetes.io/tls` Secret in the release namespace:
 
 ```yaml
 ssl:
-  tls_secret_name: "my-tls-secret"   # bring your own secret
-  # — OR —
+  tls_secret_name: 'my-tls-secret'
+```
+
+Renders `entryPoints: ['websecure']`, `tls.secretName: my-tls-secret`, and
+`WEB_URL: "https://..."`.
+
+##### Option 3 — Let cert-manager issue the certificate
+
+Requires cert-manager installed in the cluster and a publicly-resolvable host if
+you use the HTTP-01 challenge:
+
+```yaml
+ssl:
   createIssuer: true
   generateCerts: true
-  issuer: http
+  issuer: http            # or cloudflare / digitalocean for DNS-01
   email: you@example.com
 ```
+
+The chart creates an `Issuer` and a `Certificate`, cert-manager writes
+`<release>-ssl-cert`, and the routes reference it. **Both** `createIssuer` and
+`generateCerts` are required — `generateCerts` alone creates nothing and is
+treated as "no TLS".
+
+For DNS-01 also set `ssl.token` to your provider API token. To test without
+burning Let's Encrypt rate limits, point at staging first:
+
+```yaml
+ssl:
+  server: https://acme-staging-v02.api.letsencrypt.org/directory
+```
+
+##### Option 4 — TLS terminated in front of Plane
+
+Use this when something ahead of Plane already terminates TLS and this chart
+manages no certificate. `ssl.externalTermination` renders `WEB_URL` as `https://`
+and emits no `tls:` block. It does **not** move the entrypoint, so pick the
+sub-case that matches where TLS actually ends.
+
+**4a — an upstream terminator forwards cleartext** (ALB with an ACM cert, NLB
+with a TLS listener, Cloudflare, most service meshes). Traffic reaches Traefik as
+plain HTTP, so the routes stay on `web` — the default:
+
+```yaml
+ssl:
+  externalTermination: true
+```
+
+**4b — Traefik's own entrypoint terminates TLS** (`websecure.http.tls=true`, an
+ACME `certResolver`, or a default `TLSStore`). Traffic reaches Traefik as TLS, so
+the routes must bind `websecure` as well:
+
+```yaml
+ssl:
+  externalTermination: true
+ingress:
+  traefik:
+    entryPoints: ['websecure']
+```
+
+Getting the sub-case wrong is a routing failure, not a certificate failure: a
+route bound only to `websecure` never matches cleartext arriving on `web`, so
+requests 404 instead of reaching Plane.
+
+Leave `externalTermination` `false` if you set `ssl.tls_secret_name` or
+`ssl.generateCerts`; those already imply HTTPS. Use it *only* for TLS this chart
+cannot see. Without it, such an install would advertise `http://` to itself while
+being served over HTTPS, breaking OAuth callbacks and asset links.
+
+##### Overriding the entrypoint names
+
+Only needed if your Traefik installation renamed the default `web` / `websecure`
+entrypoints, or you want to serve both schemes at once:
+
+```yaml
+ingress:
+  traefik:
+    entryPoints: ['websecure', 'web']   # a bare string also works
+```
+
+Leave it empty (the default) to derive the entrypoint from the table above. This
+setting controls the entrypoint *only* — whether a `tls:` block is emitted still
+follows your `ssl.*` configuration. It is also how you select `websecure` for
+option 4b, where TLS ends at Traefik itself.
+
+##### Caveat: check your Traefik entrypoints before relying on plain HTTP
+
+Many Traefik installations redirect `web` to HTTPS in Traefik's own static
+configuration:
+
+```text
+--entryPoints.web.http.redirections.entryPoint.to=:443
+--entryPoints.web.http.redirections.entryPoint.scheme=https
+--entryPoints.websecure.http.tls=true
+```
+
+Check yours with:
+
+```bash
+kubectl get deploy -n <traefik-ns> <traefik-deployment> \
+  -o jsonpath='{.spec.template.spec.containers[0].args}' | tr ',' '\n' | grep -i redirect
+```
+
+If the redirection is present, every plain-HTTP request is answered with a
+permanent redirect *before* it reaches a route, so Option 1 cannot serve Plane on
+that cluster. Either drop the redirection, or use Option 2/3/4.
+
+##### A note on nginx (`ingress.ingressClass: nginx`)
+
+The `ssl.*` settings above drive the standard `Ingress` path too — everything in
+the table applies except the **Entrypoint** column, which is Traefik-only:
+
+- Options 2 and 3 emit the `Ingress` `tls:` block, exactly as before.
+- Option 4 (`ssl.externalTermination`) emits **no** `tls:` block and only sets
+  the URL scheme — which is what you want when an ALB, an NLB TLS listener, or
+  nginx-ingress in front of Plane holds the certificate.
+
+```yaml
+ingress:
+  ingressClass: nginx
+  ingress_annotations: { "nginx.ingress.kubernetes.io/proxy-body-size": "5m" }
+ssl:
+  externalTermination: true    # ALB/NLB/Cloudflare terminates; no Secret here
+```
+
+`ingress.ingress_annotations` is optional here — earlier releases called `len` on
+it and failed to render with `error calling len: len of nil pointer` when it was
+left commented out, so `ingressClass: nginx` needed at least one annotation to
+work at all. That is fixed; the annotation above is shown because it is useful,
+not because it is required.
+
+##### Upgrading from 1.6.3 or earlier
+
+Two changes to be aware of.
+
+**1. `WEB_URL` now follows your TLS configuration.** Earlier releases hardcoded
+`WEB_URL: "http://<appHost>"` regardless of `ssl.*`, so a TLS-configured install
+served Plane over HTTPS while telling the app it lived at `http://`. It is now
+`https://` whenever TLS is in effect (options 2, 3 and 4). If you worked around
+the old behaviour by overriding `WEB_URL` downstream, drop the override.
+
+**2. The Traefik routes no longer force TLS.** Earlier releases always bound all
+three `IngressRoute`s to `websecure` and always emitted a `tls:` block, even when
+no certificate was configured — pointing at a `<release>-ssl-cert` Secret that
+was never created, so Traefik fell back to its built-in self-signed certificate.
+If you relied on that, or on TLS terminated at Traefik itself, adopt Option 4b:
+
+```yaml
+ssl:
+  externalTermination: true
+ingress:
+  traefik:
+    entryPoints: ['websecure']
+```
+
+If you configure TLS through `ssl.tls_secret_name` or `ssl.generateCerts` +
+`ssl.createIssuer`, the rendered ingress is unchanged and only `WEB_URL` moves.
 
 ### Common Environment Settings
 
 | Setting                    |                      Default                       | Required | Description                                                                                                                                                                      |
 | -------------------------- | :------------------------------------------------: | :------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| env.web_url                |                                                    |          | Optional public URL for the app (include scheme), e.g. `https://plane.example.com`. When set, used as `WEB_URL` as-is. When empty, `WEB_URL` is derived from `ingress.appHost` using **https** if TLS is configured (`ssl.tls_secret_name`, cert-manager certs, or Traefik ingress), otherwise **http**. |
+| env.web_url                |                                                    |          | Optional public URL for the app (include scheme), e.g. `https://plane.example.com`. When set, used as `WEB_URL` as-is. When empty, `WEB_URL` is derived from `ingress.appHost` using **https** when TLS is in effect (`ssl.tls_secret_name`, cert-manager certs, or `ssl.externalTermination`), otherwise **http**. |
 | env.secret_key             | 60gp0byfz2dvffa45cxl20p1scy9xbpf6d8c5y0geejgkyp1b5 |   Yes    | This must a random string which is used for hashing/encrypting the sensitive data within the application. Once set, changing this might impact the already hashed/encrypted data |
 | env.default_cluster_domain |                   cluster.local                    |   Yes    | Set this value as configured in your kubernetes cluster. `cluster.local` is usally the default in most cases.                                                                    |
 
