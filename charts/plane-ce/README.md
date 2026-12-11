@@ -188,7 +188,7 @@ postgres:
   image: postgres:15.7-alpine@sha256:<digest>
 ```
 
-- Fields you leave out fall back to the chart default; Plane app images take their tag from `planeVersion`.
+- Fields you leave out fall back to the chart default; Plane app images take their tag from `planeVersion`. The third-party images in `values.yaml` (postgres, redis, rabbitmq, minio) need `repository` and `tag` or `digest` in a block.
 - A digest pins the exact image and also works in the one-line form: `artifacts.plane.so/makeplane/plane-backend:v1.5.1@sha256:<digest>`.
 - Before 1.9.4 the chart always appended `:planeVersion` to Plane app images, so a digested override became `…@sha256:…:v1.5.1` and failed to pull. Digests now work without kustomize/post-processing.
 - A `registry` set in the block overrides `global.imageRegistry`.

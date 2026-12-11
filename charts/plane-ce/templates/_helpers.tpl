@@ -365,12 +365,12 @@ Pod-template annotations that decide when `helm upgrade` restarts a workload.
   checksum/config  sha256 of the rendered config templates this workload reads, so a change to
                    them restarts it and an upgrade that changes nothing it reads does not.
   timestamp        a new value on every render, restarting the workload on every upgrade.
-                   Rendered when rolloutOnUpgrade is "always", or "auto" with an image tag that is
-                   not a release version -- see rolloutOnUpgrade in values.yaml.
+                   Rendered when rolloutOnUpgrade is "always", or "auto" with an unpinned image
+                   whose tag is not a release version -- see rolloutOnUpgrade in values.yaml.
 
 The call site owns the `annotations:` key, so a workload with nothing to annotate renders none:
 
-  {{- with include "plane-ce.rolloutAnnotations" (dict "ctx" $ "tag" <image tag> "configs" (list "config-secrets/<file>.yaml")) }}
+  {{- with include "plane-ce.rolloutAnnotations" (dict "ctx" $ "image" $image "configs" (list "config-secrets/<file>.yaml")) }}
       annotations:
         {{- . | nindent 8 }}
       {{- end }}
@@ -389,7 +389,14 @@ The call site owns the `annotations:` key, so a workload with nothing to annotat
 {{- if $sums -}}
 {{- $out = append $out (printf "checksum/config: %s" (join "," $sums | sha256sum | quote)) -}}
 {{- end -}}
-{{- if or (eq $mode "always") (and (eq $mode "auto") (not (regexMatch "^v?[0-9]+\\.[0-9]+" (toString .tag)))) -}}
+{{- $tag := .tag | default "" | toString -}}
+{{- $digest := "" -}}
+{{- if .image -}}
+{{- $parsed := fromJson (include "plane.imageParse" .image) -}}
+{{- $tag = $parsed.tag -}}
+{{- $digest = $parsed.digest -}}
+{{- end -}}
+{{- if or (eq $mode "always") (and (eq $mode "auto") (not $digest) (not (regexMatch "^v?[0-9]+\\.[0-9]+" $tag))) -}}
 {{- $out = append $out (printf "timestamp: %s" (now | quote)) -}}
 {{- end -}}
 {{- join "\n" $out -}}
@@ -437,21 +444,31 @@ back to .default and .tag. global.imageRegistry replaces Docker Hub unless the b
 {{- $repo = $img.repository | default "" | toString -}}
 {{- $tag = $img.tag | default "" | toString -}}
 {{- $digest = $img.digest | default "" | toString -}}
+{{- $fromDefault := false -}}
 {{- if not $repo -}}
 {{- if not $def.repo -}}
 {{- fail (printf "%s: an image block needs repository (and tag or digest)." $key) -}}
 {{- end -}}
 {{- $repo = $def.repo -}}
+{{- $fromDefault = true -}}
 {{- end -}}
 {{- if $reg -}}
+{{- if $fromDefault -}}
+{{- $dsegs := splitList "/" $repo -}}
+{{- $dfirst := first $dsegs -}}
+{{- if and (gt (len $dsegs) 1) (or (contains "." $dfirst) (contains ":" $dfirst) (eq $dfirst "localhost")) -}}
+{{- $repo = rest $dsegs | join "/" -}}
+{{- end -}}
+{{- end -}}
 {{- $repo = printf "%s/%s" $reg $repo -}}
 {{- $pinned = true -}}
 {{- end -}}
 {{- if and (not $tag) (not $digest) (not .tag) -}}
-{{- if not $def.tag -}}
+{{- if $def.tag -}}
+{{- $tag = $def.tag -}}
+{{- else if not $fromDefault -}}
 {{- fail (printf "%s: an image block needs tag or digest." $key) -}}
 {{- end -}}
-{{- $tag = $def.tag -}}
 {{- end -}}
 {{- else -}}
 {{- $p := fromJson (include "plane.imageParse" ($img | default .default | default "")) -}}
