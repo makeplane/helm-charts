@@ -365,12 +365,12 @@ Pod-template annotations that decide when `helm upgrade` restarts a workload.
   checksum/config  sha256 of the rendered config templates this workload reads, so a change to
                    them restarts it and an upgrade that changes nothing it reads does not.
   timestamp        a new value on every render, restarting the workload on every upgrade.
-                   Rendered when rolloutOnUpgrade is "always", or "auto" with an image tag that is
-                   not a release version -- see rolloutOnUpgrade in values.yaml.
+                   Rendered when rolloutOnUpgrade is "always", or "auto" with an unpinned image
+                   whose tag is not a release version -- see rolloutOnUpgrade in values.yaml.
 
 The call site owns the `annotations:` key, so a workload with nothing to annotate renders none:
 
-  {{- with include "plane-ce.rolloutAnnotations" (dict "ctx" $ "tag" <image tag> "configs" (list "config-secrets/<file>.yaml")) }}
+  {{- with include "plane-ce.rolloutAnnotations" (dict "ctx" $ "image" $image "configs" (list "config-secrets/<file>.yaml")) }}
       annotations:
         {{- . | nindent 8 }}
       {{- end }}
@@ -389,8 +389,104 @@ The call site owns the `annotations:` key, so a workload with nothing to annotat
 {{- if $sums -}}
 {{- $out = append $out (printf "checksum/config: %s" (join "," $sums | sha256sum | quote)) -}}
 {{- end -}}
-{{- if or (eq $mode "always") (and (eq $mode "auto") (not (regexMatch "^v?[0-9]+\\.[0-9]+" (toString .tag)))) -}}
+{{- $tag := .tag | default "" | toString -}}
+{{- $digest := "" -}}
+{{- if .image -}}
+{{- $parsed := fromJson (include "plane.imageParse" .image) -}}
+{{- $tag = $parsed.tag -}}
+{{- $digest = $parsed.digest -}}
+{{- end -}}
+{{- if or (eq $mode "always") (and (eq $mode "auto") (not $digest) (not (regexMatch "^v?[0-9]+\\.[0-9]+" $tag))) -}}
 {{- $out = append $out (printf "timestamp: %s" (now | quote)) -}}
 {{- end -}}
 {{- join "\n" $out -}}
+{{- end -}}
+
+{{/*
+A Plane app image, tagged planeVersion; see plane.imageRef for the rest.
+  {{ include "plane.image" (dict "image" .Values.api.image "default" "artifacts.plane.so/makeplane/plane-backend" "root" $) }}
+*/}}
+{{- define "plane.image" -}}
+{{- include "plane.imageRef" (dict "image" .image "default" .default "tag" (toString .root.Values.planeVersion) "root" .root) -}}
+{{- end -}}
+
+{{/*
+Split "[registry/]repo[:tag][@digest]" into JSON {repo, tag, digest}; repo keeps any registry.
+*/}}
+{{- define "plane.imageParse" -}}
+{{- $s := toString . -}}
+{{- $digest := "" -}}
+{{- if contains "@" $s -}}
+{{- $digest = splitList "@" $s | rest | join "@" -}}
+{{- $s = splitList "@" $s | first -}}
+{{- end -}}
+{{- $segs := splitList "/" $s -}}
+{{- $last := last $segs -}}
+{{- $tag := "" -}}
+{{- if contains ":" $last -}}
+{{- $tag = splitList ":" $last | rest | join ":" -}}
+{{- $s = append (initial $segs) (splitList ":" $last | first) | join "/" -}}
+{{- end -}}
+{{- dict "repo" $s "tag" $tag "digest" $digest | toJson -}}
+{{- end -}}
+
+{{/*
+Image reference from a string or a {registry, repository, tag, digest} block (.image), falling
+back to .default and .tag. global.imageRegistry replaces Docker Hub unless the block sets a registry.
+*/}}
+{{- define "plane.imageRef" -}}
+{{- $img := .image -}}
+{{- $key := .key | default "image" -}}
+{{- $def := fromJson (include "plane.imageParse" (.default | default "")) -}}
+{{- $repo := "" -}}{{- $tag := "" -}}{{- $digest := "" -}}{{- $pinned := false -}}
+{{- if kindIs "map" $img -}}
+{{- $reg := $img.registry | default "" | toString | trimSuffix "/" -}}
+{{- $repo = $img.repository | default "" | toString -}}
+{{- $tag = $img.tag | default "" | toString -}}
+{{- $digest = $img.digest | default "" | toString -}}
+{{- $fromDefault := false -}}
+{{- if not $repo -}}
+{{- if not $def.repo -}}
+{{- fail (printf "%s: an image block needs repository (and tag or digest)." $key) -}}
+{{- end -}}
+{{- $repo = $def.repo -}}
+{{- $fromDefault = true -}}
+{{- end -}}
+{{- if $reg -}}
+{{- if $fromDefault -}}
+{{- $dsegs := splitList "/" $repo -}}
+{{- $dfirst := first $dsegs -}}
+{{- if and (gt (len $dsegs) 1) (or (contains "." $dfirst) (contains ":" $dfirst) (eq $dfirst "localhost")) -}}
+{{- $repo = rest $dsegs | join "/" -}}
+{{- end -}}
+{{- end -}}
+{{- $repo = printf "%s/%s" $reg $repo -}}
+{{- $pinned = true -}}
+{{- end -}}
+{{- if and (not $tag) (not $digest) (not .tag) -}}
+{{- if $def.tag -}}
+{{- $tag = $def.tag -}}
+{{- else if not $fromDefault -}}
+{{- fail (printf "%s: an image block needs tag or digest." $key) -}}
+{{- end -}}
+{{- end -}}
+{{- else -}}
+{{- $p := fromJson (include "plane.imageParse" ($img | default .default | default "")) -}}
+{{- $repo = $p.repo -}}{{- $tag = $p.tag -}}{{- $digest = $p.digest -}}
+{{- end -}}
+{{- $tag = $tag | default .tag | default "" -}}
+{{- $mirror := (.root.Values.global | default dict).imageRegistry | default "" | toString | trimSuffix "/" -}}
+{{- if and $mirror (not $pinned) $repo -}}
+{{- $segs := splitList "/" $repo -}}
+{{- $first := first $segs -}}
+{{- $hasReg := and (gt (len $segs) 1) (or (contains "." $first) (contains ":" $first) (eq $first "localhost")) -}}
+{{- if or (not $hasReg) (has $first (list "docker.io" "index.docker.io" "registry-1.docker.io")) -}}
+{{- $path := ternary (rest $segs) $segs $hasReg -}}
+{{- if eq (len $path) 1 -}}
+{{- $path = prepend $path "library" -}}
+{{- end -}}
+{{- $repo = printf "%s/%s" $mirror (join "/" $path) -}}
+{{- end -}}
+{{- end -}}
+{{- $repo -}}{{- if $tag -}}:{{ $tag }}{{- end -}}{{- if $digest -}}@{{ $digest }}{{- end -}}
 {{- end -}}

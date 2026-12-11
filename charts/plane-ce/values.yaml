@@ -10,6 +10,11 @@ planeVersion: v1.5.1
 #   never   restart only on a tag, spec or config change
 rolloutOnUpgrade: auto
 
+global:
+  # Pull every Docker Hub image this chart uses from this mirror instead, e.g. harbor.example.com/dockerhub.
+  # Names and tags are kept (official images get library/); images on another registry are left alone.
+  imageRegistry: ""
+
 dockerRegistry:
   enabled: false
   # Name of an existing Secret holding docker registry credentials.
@@ -382,4 +387,3 @@ env:
 # BEFORE the workloads; the Secret references in this chart are optional: false, so a pod
 # that starts before its Secret exists waits in CreateContainerConfigError until it appears.
 extraObjects: []
-

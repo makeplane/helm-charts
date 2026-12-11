@@ -42,7 +42,7 @@ spec:
         {{- include "plane.serviceAccountPodLabels" . }}
     spec:
       containers:
-      - image: {{ .Values.redis.image }}
+      - image: {{ include "plane.imageRef" (dict "image" .Values.redis.image "key" "redis.image" "root" $) }}
         imagePullPolicy: {{ .Values.redis.pullPolicy | default "IfNotPresent" }}
         name: {{ .Release.Name }}-redis
         stdin: true

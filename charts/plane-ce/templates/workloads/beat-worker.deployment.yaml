@@ -16,7 +16,8 @@ spec:
         app.name: {{ .Release.Namespace }}-{{ .Release.Name }}-beat-worker
         {{- include "plane.commonLabels" $ | nindent 8 }}
         {{- include "plane.serviceAccountPodLabels" . }}
-      {{- with include "plane-ce.rolloutAnnotations" (dict "ctx" $ "tag" $.Values.planeVersion "configs" (list "config-secrets/app-env.yaml" "config-secrets/doc-store.yaml")) }}
+      {{- $image := include "plane.image" (dict "image" .Values.beatworker.image "default" "artifacts.plane.so/makeplane/plane-backend" "root" $) }}
+      {{- with include "plane-ce.rolloutAnnotations" (dict "ctx" $ "image" $image "configs" (list "config-secrets/app-env.yaml" "config-secrets/doc-store.yaml")) }}
       annotations:
         {{- . | nindent 8 }}
       {{- end }}
@@ -24,7 +25,7 @@ spec:
       containers:
       - name: {{ .Release.Name }}-beat-worker
         imagePullPolicy: {{ .Values.beatworker.pullPolicy | default "Always" }}
-        image: {{ .Values.beatworker.image | default "artifacts.plane.so/makeplane/plane-backend" }}:{{ .Values.planeVersion }}
+        image: {{ $image }}
         stdin: true
         tty: true
         resources:

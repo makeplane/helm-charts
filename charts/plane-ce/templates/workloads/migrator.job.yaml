@@ -13,14 +13,15 @@ spec:
         app.name: {{ .Release.Namespace }}-{{ .Release.Name }}-api-migrate
         {{- include "plane.commonLabels" $ | nindent 8 }}
         {{- include "plane.serviceAccountPodLabels" . }}
-      {{- with include "plane-ce.rolloutAnnotations" (dict "ctx" $ "tag" $.Values.planeVersion "configs" (list "config-secrets/app-env.yaml" "config-secrets/doc-store.yaml")) }}
+      {{- $image := include "plane.image" (dict "image" .Values.api.image "default" "artifacts.plane.so/makeplane/plane-backend" "root" $) }}
+      {{- with include "plane-ce.rolloutAnnotations" (dict "ctx" $ "image" $image "configs" (list "config-secrets/app-env.yaml" "config-secrets/doc-store.yaml")) }}
       annotations:
         {{- . | nindent 8 }}
       {{- end }}
     spec:
       containers:
       - name: {{ .Release.Name }}-api-migrate
-        image: {{ .Values.api.image | default "artifacts.plane.so/makeplane/plane-backend" }}:{{ .Values.planeVersion }}
+        image: {{ $image }}
         command: 
           - ./bin/docker-entrypoint-migrator.sh
         imagePullPolicy: {{ .Values.api.pullPolicy | default "Always" }}
