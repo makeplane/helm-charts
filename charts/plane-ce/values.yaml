@@ -338,6 +338,13 @@ env:
   # false so existing installs keep rendering.
   requireExplicitSecrets: false
 
+  # Public app URL (optional). When set, used as WEB_URL as-is (include scheme).
+  # Example: "https://plane.example.com"
+  # If empty, WEB_URL is derived from ingress.appHost:
+  #   https when TLS is in effect (ssl.tls_secret_name, cert-manager certs, or
+  #   ssl.externalTermination), otherwise http.
+  web_url: ""
+
   # NEXT_PUBLIC_DEPLOY_URL:  ""
   # REDIS
   remote_redis_url: "" #INCASE OF REMOTE REDIS ONLY
