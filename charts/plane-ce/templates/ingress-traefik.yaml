@@ -13,6 +13,7 @@ spec:
 
   routes:
 
+  # IMPORTANT: specific paths FIRST
   {{/*
     Explicit priorities: Traefik can otherwise prefer the catch-all PathPrefix(`/`)
     over more specific routes depending on rule length / middleware side effects.

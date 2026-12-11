@@ -11,10 +11,9 @@ spec:
     maxRequestBodyBytes: {{ .Values.ingress.traefik.maxRequestBodyBytes | default 5242880 }}
 ---
 {{/*
-  Admin/space/live SPAs use React Router basenames with a trailing slash
-  (e.g. /god-mode/). Without a client-visible redirect, /god-mode serves HTML
-  but the router refuses to match. Use a temporary (302) redirect so browsers
-  do not permanently cache a bad Location (e.g. with the container port).
+  Temporary (302) so browsers do not permanently cache a bad Location
+  (e.g. with the container port). Relative replacement keeps the browser
+  scheme when TLS ends upstream.
 */}}
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
@@ -25,8 +24,6 @@ metadata:
   namespace: {{ .Release.Namespace }}
 spec:
   redirectRegex:
-    # Match any scheme (web or websecure); relative Location keeps the browser's
-    # scheme when TLS ends in front of Traefik. Preserve an optional query string.
     regex: "^[a-z]+://[^/]+/(god-mode|spaces|live)(\\?.*)?$"
     replacement: "/${1}/${2}"
     permanent: false
