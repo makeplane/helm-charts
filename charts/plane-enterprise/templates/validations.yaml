@@ -80,6 +80,12 @@ local_setup is a single Valkey node with no sentinels, and a remote URL would pi
 service to one node, which is what Sentinel mode exists to avoid.
 */ -}}
 {{- if include "plane.redisSentinel" . }}
+{{- /* NOTES and eight workloads' plain env print the host list as typed. The message names
+       neither the value nor its parts, so a pasted password stays out of the output. */}}
+{{- $sentinels := toString .Values.env.redis_sentinels }}
+{{- if or (contains "@" $sentinels) (contains "/" $sentinels) }}
+{{- fail "env.redis_sentinels must list host:port entries only. An entry contains '@' or '/', which looks like a URL with credentials, and this value is rendered in plain text. Put the sentinel credentials in env.redis_sentinel_username / redis_sentinel_password or external_secrets.redis, and the data-node password in env.redis_password or external_secrets.redis." }}
+{{- end }}
 {{- if .Values.services.redis.local_setup }}
 {{- fail "env.redis_sentinels is set (Redis Sentinel mode) while services.redis.local_setup is true. Sentinel mode connects to a Redis you run; the chart never deploys Sentinel. local_setup defaults to true, so set services.redis.local_setup: false explicitly, or clear env.redis_sentinels to keep the bundled Redis." }}
 {{- end }}

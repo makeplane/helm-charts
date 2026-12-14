@@ -1321,6 +1321,7 @@ env:
   # The passwords below end up in the Helm release Secret and any values file you
   # commit; prefer external_secrets.redis (passwordKey / sentinelPasswordKey).
   redis_sentinels: ''          # "h1:26379,h2:26379,h3:26379"; non-empty = Sentinel mode
+                               # host:port only: an entry with '@' or '/' fails the render
   redis_sentinel_master: ''    # required in Sentinel mode
   redis_sentinel_username: ''
   redis_sentinel_password: ''  # plain value; ignored when external_secrets.redis.sentinelPasswordKey is used
