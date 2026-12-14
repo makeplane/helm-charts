@@ -38,14 +38,12 @@ metadata:
 stringData:
   PLANE_OAUTH_PROVIDER_CLIENT_ID: {{ .Values.services.mcp_server.plane_oauth.client_id | quote }}
   PLANE_OAUTH_PROVIDER_CLIENT_SECRET: {{ .Values.services.mcp_server.plane_oauth.client_secret | quote }}
-  {{- if include "plane.redisSentinel" . }}
-  {{/* Sentinel mode: REDIS_SENTINELS and friends are env entries on the deployment
-       (plane.redisClientEnv). An image with Sentinel support uses them over any REDIS_URL
-       and logs a warning when one is set; empty here keeps that warning away. Images
-       without Sentinel support don't follow failovers either way (NOTES says so). */}}
-  REDIS_URL: ""
-  {{- with (include "plane.redisSentinelSecretData" . | trim) }}
-  {{- . | nindent 2 }}
+  {{- if include "plane.mcpOwnRedis" . }}
+  {{/* MCP's own Redis, as in the other deployment options. Never the shared settings: the
+       MCP server doesn't use Sentinel (validations.yaml requires redis_url in that mode). */}}
+  REDIS_URL: {{ trim (.Values.services.mcp_server.redis_url | default "" | toString) | quote }}
+  {{- if and .Values.services.mcp_server.redis_password (not (and .Values.external_secrets.redis.secretName .Values.external_secrets.redis.mcpPasswordKey)) }}
+  REDIS_PASSWORD: {{ .Values.services.mcp_server.redis_password | quote }}
   {{- end }}
   {{- else if include "plane.externalRedis" . }}
   {{/* Credentials come from external_secrets.redis as discrete REDIS_* env entries on

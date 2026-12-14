@@ -979,6 +979,13 @@ services:
     path_prefix: '/mcp'
     plane_base_url: ''
     plane_internal_base_url: ''
+    # Redis for the MCP server's OAuth tokens, used instead of the shared Redis settings
+    # (redis://host:6379/1; rediss:// for TLS). Required in Sentinel mode, which the MCP
+    # server doesn't use. Empty outside Sentinel mode keeps the shared Redis, as before.
+    redis_url: ''
+    # Password for redis_url when the URL has none. Prefer
+    # external_secrets.redis.mcpPasswordKey.
+    redis_password: ''
     # The MCP server's HTTP transport authenticates MCP clients through a Plane OAuth
     # application and refuses to start without one, so client_id and client_secret
     # are required whenever this service is enabled (or ship them through
@@ -1121,6 +1128,9 @@ external_secrets:
     # redis_sentinel_password.
     sentinelUsernameKey: ''
     sentinelPasswordKey: ''
+    # Optional: key holding the password for services.mcp_server.redis_url, the MCP
+    # server's own Redis. Takes precedence over services.mcp_server.redis_password.
+    mcpPasswordKey: ''
 
   storage:
     # Object-storage credentials.
@@ -1299,8 +1309,9 @@ env:
 
   # Redis Sentinel run by you (bring your own; the chart never deploys Sentinel).
   # A non-empty redis_sentinels turns Sentinel mode on for api, workers, beat,
-  # consumers, migrator, live, silo and the MCP server: they ask the sentinels for
-  # the current primary and follow it across failovers (Plane AI isn't part of it).
+  # consumers, migrator, live and silo: they ask the sentinels for the current
+  # primary and follow it across failovers. Plane AI isn't part of it, and the MCP
+  # server needs services.mcp_server.redis_url (the render fails without it).
   # Requires services.redis.local_setup: false (the chart default is true) and
   # env.remote_redis_url left empty; the render fails otherwise. REDIS_URL is
   # rendered empty in this mode.

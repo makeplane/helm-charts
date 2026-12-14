@@ -91,6 +91,16 @@ service to one node, which is what Sentinel mode exists to avoid.
 {{- if and $remoteUrl (not (has $remoteUrl (list "redis://" "rediss://"))) }}
 {{- fail "env.redis_sentinels is set (Redis Sentinel mode) together with env.remote_redis_url. Choose one: clear env.remote_redis_url to use Sentinel (put the data-node password in env.redis_password or external_secrets.redis), or clear env.redis_sentinels to keep the single URL." }}
 {{- end }}
+{{- /* The MCP server doesn't use Sentinel; without a Redis of its own it would keep OAuth
+       tokens in memory, or fail to start with a password. */}}
+{{- if and .Values.services.mcp_server.enabled (not (trim (.Values.services.mcp_server.redis_url | default "" | toString))) (empty .Values.external_secrets.mcp_server_env_existingSecret) }}
+{{- fail "env.redis_sentinels is set (Redis Sentinel mode) and the MCP server is enabled, but services.mcp_server.redis_url is empty. The MCP server doesn't use Sentinel, so it needs a Redis URL of its own for its OAuth tokens, e.g. redis://host:6379/1 (a database other than env.redis_db). Set services.mcp_server.redis_url, or put REDIS_URL in external_secrets.mcp_server_env_existingSecret." }}
+{{- end }}
+{{- end }}
+
+{{- /* The MCP Redis password goes with services.mcp_server.redis_url only. */}}
+{{- if and .Values.services.mcp_server.enabled (not (include "plane.mcpOwnRedis" .)) (or .Values.services.mcp_server.redis_password (and .Values.external_secrets.redis.secretName .Values.external_secrets.redis.mcpPasswordKey)) }}
+{{- fail "services.mcp_server.redis_password or external_secrets.redis.mcpPasswordKey is set but services.mcp_server.redis_url is empty. The password is for that URL: set services.mcp_server.redis_url, or clear the password." }}
 {{- end }}
 
 {{- /*

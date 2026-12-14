@@ -1085,6 +1085,16 @@ questions:
     label: "Plane Internal Base URL (leave empty to use in-cluster API)"
     type: string
     default: ""
+  - variable: services.mcp_server.redis_url
+    label: "MCP Redis URL (required in Sentinel mode)"
+    description: "The MCP server's own Redis for its OAuth tokens, e.g. redis://host:6379/1 (rediss:// for TLS). Required in Sentinel mode, which the MCP server doesn't use. Empty outside Sentinel mode keeps the shared Redis."
+    type: string
+    default: ""
+  - variable: services.mcp_server.redis_password
+    label: "MCP Redis Password"
+    description: "Password for the MCP Redis URL when the URL has none."
+    type: password
+    default: ""
   - variable: services.mcp_server.plane_oauth.client_id
     label: "Plane OAuth Client ID (required, the MCP server does not start without it)"
     type: string
@@ -2244,6 +2254,13 @@ questions:
 - variable: external_secrets.redis.sentinelPasswordKey
   label: "Sentinel Password Key (optional)"
   description: "Sentinel mode only: key holding the sentinels' password."
+  type: string
+  default: ""
+  group: "Credential Mirrors"
+  show_if: "external_secrets.redis.secretName!="
+- variable: external_secrets.redis.mcpPasswordKey
+  label: "MCP Redis Password Key (optional)"
+  description: "Key holding the password for the MCP server's own Redis (services.mcp_server.redis_url)."
   type: string
   default: ""
   group: "Credential Mirrors"

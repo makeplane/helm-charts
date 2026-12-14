@@ -1363,6 +1363,16 @@ true
 {{- end -}}
 
 {{/*
+Returns "true" when the MCP server uses its own Redis (services.mcp_server.redis_url) and
+none of the shared Redis settings: always in Sentinel mode, which the MCP server doesn't use.
+*/}}
+{{- define "plane.mcpOwnRedis" -}}
+{{- if or (include "plane.redisSentinel" .) (trim (.Values.services.mcp_server.redis_url | default "" | toString)) -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
 Normalizes a truthy value to "1" / "0" with the app's rule: 1/true/yes/on, any case.
 Values can be booleans or strings (questions.yml and --set-string pass strings).
 */}}
