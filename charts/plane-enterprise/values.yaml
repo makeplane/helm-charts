@@ -1325,7 +1325,7 @@ env:
   redis_sentinel_master: ''    # required in Sentinel mode
   redis_sentinel_username: ''
   redis_sentinel_password: ''  # plain value; ignored when external_secrets.redis.sentinelPasswordKey is used
-  redis_username: ''
+  redis_username: ''           # Sentinel mode or external_secrets.redis; a URL carries its own
   redis_password: ''           # plain value for Sentinel mode without external_secrets.redis
   redis_db: '0'
   redis_sentinel_ssl: ''       # '' = same as redis_ssl

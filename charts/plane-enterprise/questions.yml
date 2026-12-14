@@ -1681,7 +1681,7 @@ questions:
     show_if: "services.redis.local_setup=false"
   - variable: env.redis_username
     label: "Redis Username"
-    description: "ACL username for the data nodes, if any."
+    description: "ACL username for the data nodes, if any. Used in Sentinel mode and with the Redis credential mirror (external_secrets.redis). Ignored with the bundled Redis or a Remote Redis URL: put the username in the URL instead (redis://user:password@host:6379/0)."
     type: string
     default: ""
     show_if: "services.redis.local_setup=false"

@@ -1024,7 +1024,7 @@ services:
 | env.redis_sentinel_master        |                             | Sentinel | Master (service) name the sentinels monitor. Required in Sentinel mode. |
 | env.redis_sentinel_username      |                             |          | Username for the sentinels, if they use ACLs (Redis 6.2+). |
 | env.redis_sentinel_password      |                             |          | Password for the sentinels. Plain value, written to the services' Secrets; ignored when `external_secrets.redis.sentinelPasswordKey` is set. |
-| env.redis_username               |                             |          | ACL username for the data nodes. Used in Sentinel mode and with `external_secrets.redis`. Needs a planeVersion that includes INFRA-1336 (Redis Sentinel support); older images ignore it. |
+| env.redis_username               |                             |          | ACL username for the data nodes. Used in Sentinel mode and with `external_secrets.redis`; ignored with the bundled Redis or `env.remote_redis_url`, where the URL carries the username. Needs a planeVersion that includes INFRA-1336 (Redis Sentinel support); older images ignore it. |
 | env.redis_password               |                             |          | Password for the data nodes in Sentinel mode without `external_secrets.redis`. Plain value, written to the services' Secrets. |
 | env.redis_db                     |              0              |          | Database index in Sentinel mode. |
 | env.redis_sentinel_ssl           |                             |          | TLS to the sentinels. Empty = same as `env.redis_ssl`. |
