@@ -482,7 +482,7 @@ Each chart version installs the Plane version in its row by default (`planeVersi
 <!-- plane-compat:start -->
 | Plane version | plane-enterprise chart | Plane released |
 |---|---|---|
-| v4.2.0 | 4.0.0 and later | TBD |
+| v4.2.0 | 4.0.0 and later | 2026-12-14 |
 | v4.1.4 | 3.13.14 – 3.15.1 | 2026-12-07 |
 | v4.1.3 | 3.13.10 – 3.13.12 | 2026-12-02 |
 | v4.1.2 | 3.13.8 – 3.13.9 | 2026-11-24 |
