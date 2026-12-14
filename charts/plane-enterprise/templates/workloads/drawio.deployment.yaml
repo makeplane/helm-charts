@@ -61,7 +61,7 @@ spec:
       containers:
       - name: {{ .Release.Name }}-drawio
         imagePullPolicy: {{ .Values.services.drawio.pullPolicy | default "IfNotPresent" }}
-        image: {{ .Values.services.drawio.image | default "makeplane/drawio:v2.6.0" }}
+        image: {{ include "plane.imageRef" (dict "image" .Values.services.drawio.image "default" "makeplane/drawio:v2.6.0" "key" "services.drawio.image" "root" $) }}
         {{- include "plane.containerSecurityContext" . }}
         ports:
         - containerPort: 8080

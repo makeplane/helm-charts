@@ -474,6 +474,152 @@ ingress:
     entryPoints: ['websecure']
 ```
 
+## Plane version for each chart version
+
+Each chart version installs the Plane version in its row by default (`planeVersion`). For a given Plane version, use the newest chart in its row.
+
+<!-- Rows are added by plane-ee's release workflow (helm_chart_pr); keep the plane-compat markers. -->
+<!-- plane-compat:start -->
+| Plane version | plane-enterprise chart | Plane released |
+|---|---|---|
+| v4.2.0 | 4.0.0 and later | 2026-12-14 |
+| v4.1.4 | 3.13.14 – 3.15.1 | 2026-12-07 |
+| v4.1.3 | 3.13.10 – 3.13.12 | 2026-12-02 |
+| v4.1.2 | 3.13.8 – 3.13.9 | 2026-11-24 |
+| v4.1.1 | 3.13.7 | 2026-11-20 |
+| v4.1.0 | 3.13.6 | 2026-11-17 |
+| v4.0.1 | 3.11.2 – 3.13.5 | 2026-10-28 |
+| v4.0.0 | 3.11.1 | 2026-10-27 |
+| v3.3.3 | 3.10.10 – 3.10.12 | 2026-10-08 |
+| v3.3.2 | 3.10.4 – 3.10.9 | 2026-10-07 |
+| v3.3.1 | 3.10.3 | 2026-10-06 |
+| v3.3.0 | 3.9.1 – 3.10.2 | 2026-09-24 |
+| v3.2.3 | 3.8.1 – 3.9.0 | 2026-09-22 |
+| v3.2.2 | 3.7.4 – 3.8.0 | 2026-09-17 |
+| v3.2.1 | 3.7.3 | 2026-09-16 |
+| v3.2.0 | 3.7.0 – 3.7.2 | 2026-09-10 |
+| v3.1.4 | 3.5.4 – 3.6.0 | 2026-08-27 |
+| v3.1.3 | 3.5.3 | 2026-08-25 |
+| v3.1.2 | 3.5.1 – 3.5.2 | 2026-08-20 |
+| v3.1.1 | 3.2.1 – 3.5.0 | 2026-08-18 |
+| v3.1.0 | 3.2.0 | 2026-08-12 |
+| v3.0.1 | 3.0.1 – 3.1.0 | 2026-08-03 |
+| v3.0.0 | 3.0.0 | 2026-07-14 |
+| v2.6.3 | 2.6.1 – 2.8.1 | 2026-06-19 |
+| v2.6.2 | 2.5.1 – 2.6.0 | 2026-06-08 |
+| v2.6.1 | 2.4.5 | 2026-05-22 |
+| v2.6.0 | 2.4.2 – 2.4.4 | 2026-05-18 |
+| v2.5.4 | 2.3.3 – 2.4.1 | 2026-04-30 |
+| v2.5.3 | 2.3.2 | 2026-04-14 |
+| v2.5.2 | 2.2.7 – 2.3.1 | 2026-03-31 |
+| v2.5.1 | 2.2.6 | 2026-03-24 |
+| v2.5.0 | 2.2.5 | 2026-03-17 |
+| v2.4.2 | 2.2.3 – 2.2.4 | 2026-03-06 |
+| v2.4.1 | 2.2.2 | 2026-03-05 |
+| v2.4.0 | 2.0.0 – 2.2.1 | 2026-03-01 |
+| v2.3.4 | 1.8.5 | 2026-02-10 |
+| v2.3.3 | 1.8.4 | 2026-02-04 |
+| v2.3.1 | 1.8.3 | 2026-01-28 |
+| v2.3.0 | 1.8.2 | 2026-01-27 |
+| v2.2.0 | 1.8.0 – 1.8.1 | 2026-01-19 |
+| v2.1.2 | 1.6.9 – 1.7.2 | 2025-12-23 |
+| v2.1.1 | 1.6.8 | 2025-12-12 |
+| v2.1.0 | 1.6.7 | 2025-12-10 |
+| v2.0.0 | 1.6.6 | 2025-12-05 |
+| v1.17.0 | 1.6.4 – 1.6.5 | 2025-11-14 |
+| v1.16.0 | 1.6.3 | 2025-11-05 |
+| v1.15.0 | 1.6.1 – 1.6.2 | 2025-10-22 |
+| v1.14.1 | 1.4.1 – 1.6.0 | 2025-09-04 |
+| v1.14.0 | 1.4.0 | 2025-09-02 |
+| v1.13.0 | 1.2.8 – 1.3.3 | 2025-07-25 |
+| v1.12.1 | 1.2.7 | 2025-07-11 |
+| v1.12.0 | 1.2.6 | 2025-06-30 |
+| v1.11.0 | 1.2.5 | 2025-06-03 |
+| v1.10.0 | 1.2.3 – 1.2.4 | 2025-05-23 |
+| v1.9.2 | 1.2.2 | 2025-05-07 |
+| v1.9.1 | 1.2.0 – 1.2.1 | 2025-05-06 |
+| v1.9.0 | 1.1.9 | 2025-04-29 |
+| v1.8.3 | 1.1.7 – 1.1.8 | 2025-03-19 |
+| v1.8.1 | 1.1.6 | 2025-02-21 |
+| v1.8.0 | 1.1.4 – 1.1.5 | 2025-02-13 |
+| v1.7.0 | 1.1.3 | 2025-01-27 |
+| v1.6.0 | 1.1.2 | 2024-12-10 |
+| v1.5.1 | 1.1.1 | 2024-11-28 |
+| v1.5.0 | 1.1.0 | 2024-11-25 |
+| v1.3.1 | 1.0.12 | 2024-09-18 |
+| v1.3.0 | 1.0.11 | 2024-09-17 |
+| v1.2.1 | 1.0.8 – 1.0.10 | 2024-07-05 |
+| v1.0.0 | 1.0.4 – 1.0.7 | 2024-06-04 |
+<!-- plane-compat:end -->
+
+## Upgrading RabbitMQ from 3.13 to 4.2
+
+This chart now ships `rabbitmq:4.2.9-management-alpine`. RabbitMQ 3.x is end-of-life and no longer receives security updates.
+
+> [!IMPORTANT]
+> **Upgrade the application before, or together with, this chart — not after.** RabbitMQ 4.2 refuses any AMQP connection that negotiates
+> a `frame_max` below 8192, and the `amqplib` client used by `silo`, `live` and `flux` defaulted to 4096 until 0.10.6. On a Plane build
+> older than the one carrying that bump, moving the broker to 4.2.9 silently kills those consumers: the broker logs
+> `failed to negotiate connection parameters: negotiated frame_max = 4096 is lower than the minimum allowed value (8192)`, integrations
+> and exports stop, and **every pod still reports `Ready`**. Celery and the pika-based consumers are unaffected, which makes the failure
+> easy to miss. Verified end to end — `plane-exports`, `silo-api` and `silo-integrations` all dropped to 0 consumers.
+>
+> If you must stage them, pin `services.rabbitmq.image` to `rabbitmq:3.13.6-management-alpine` when taking this chart, upgrade
+> `planeVersion`, then remove the pin.
+>
+> **The chart enforces this.** `services.rabbitmq.minPlaneVersion` is the lowest `planeVersion` known to work with a broker
+> that enforces the `frame_max` floor, and ships as `4.2.0` — the first release whose images carry `amqplib` 0.10.9. Set a
+> lower `planeVersion` while this chart deploys a broker tagged `4.1` or newer and rendering fails with an explanation rather
+> than deploying a broken stack. A `4.0.x` broker is not gated: the `frame_max` minimum arrived in 4.1.0. Branch, preview and
+> prerelease tags are always allowed through — they cannot be compared here. Set the floor to `''` to bypass the check.
+
+**If you are upgrading an existing install with `services.rabbitmq.local_setup: true`, do this first.** The chart upgrade restarts the broker StatefulSet against the same volume, and RabbitMQ requires all stable feature flags to be enabled *before* a major upgrade — otherwise the 4.2 node refuses to start and your queues are unreachable until you roll back.
+
+```bash
+# 0. Snapshot the RabbitMQ volume. This upgrade cannot be reversed and
+#    `helm rollback` will not undo it -- see the notes below.
+
+# 1. While still on 3.13, enable every stable feature flag.
+kubectl -n <namespace> exec <release>-rabbitmq-wl-0 -- rabbitmqctl enable_feature_flag all
+
+# 2. Confirm nothing stable is left disabled. On 3.13 `khepri_db` is an
+#    EXPERIMENTAL flag, so step 1 does not touch it -- and it must stay
+#    disabled here: a 3.13 node with Khepri enabled cannot be upgraded to
+#    4.x at all and needs a blue-green migration instead.
+kubectl -n <namespace> exec <release>-rabbitmq-wl-0 -- rabbitmqctl list_feature_flags
+
+# 3. Now run the chart upgrade, then confirm the broker came back.
+kubectl -n <namespace> exec <release>-rabbitmq-wl-0 -- rabbitmqctl status | grep 'RabbitMQ version'
+```
+
+Notes:
+
+- **Step 1 will normally report nothing to do.** A node whose data directory was created by 3.13 enables every stable flag at birth (measured on a fresh 3.13.7: all stable flags enabled, only experimental `khepri_db` disabled), which is the case for any install this chart created. Disabled stable flags come from a volume carried across older series. Run it to confirm, not to change anything. On 3.13 the command cannot turn Khepri on, because `khepri_db` is *experimental* there — that is **not** true on 4.2, where the same flag is stable (see below).
+- **Do not jump straight to 4.3.** RabbitMQ does not support a direct 3.13 → 4.3 upgrade ([version upgradability](https://www.rabbitmq.com/docs/upgrade#rabbitmq-version-upgradability)); 4.2 is the supported hop, and a later chart release will move to 4.3. Two further things break on 4.3 but not on 4.2: Celery's control/event queues (fixed in the application by `CELERY_CONTROL_QUEUE_EXCLUSIVE` / `CELERY_EVENT_QUEUE_EXCLUSIVE`), and `x-consumer-timeout` on classic queues.
+- **This upgrade is one-way. Snapshot the volume first.** Once a 4.2 node has started on a data directory, 3.13 cannot start on it again — and this is **not** conditional on enabling `khepri_db`. Measured: after a 3.13.7 → 4.2.9 upgrade the node still reported `khepri_db` *disabled* and was still using Mnesia, with no Khepri directories on disk, and 3.13.7 still refused to come back up. The failure mode is the awkward one — the container does **not** exit, it sits in `Waiting for Khepri projections` indefinitely, so there is no CrashLoopBackOff to alert on, only a pod that never becomes Ready. A `helm rollback` will not save you, because the data directory is what changed. Your only way back is a **pre-upgrade volume snapshot**, or a blue-green migration onto a fresh volume.
+- **The broker's readiness probe checks that it is actually serving.** It runs `rabbitmq-diagnostics check_running` (the app is booted, not merely listening) followed by `check_port_connectivity`, every 15s with a `failureThreshold` of 3 — so a broker that boots but never finishes leaves the pod NotReady within ~45s and is taken out of the Service. Note that `rabbitmq-diagnostics ping` is **not** sufficient here: it passes against a node stuck mid-boot, because the runtime is alive even though the broker is not.
+- **No queue changes are required for the broker this chart deploys.** Existing queues keep their arguments and are re-declared as-is by the application; durable messages survive the restart. Verified end to end on a 3.13.6 → 4.2.9 in-place upgrade with pre-existing queues. This holds because the chart runs a **single-node** broker, where classic queue mirroring — removed in 4.0 — cannot be in effect. Plane sets no `ha-mode` policy itself.
+- **Using an external broker?** If `services.rabbitmq.local_setup: false` and you point `external_rabbitmq_url` at a managed or clustered broker (Amazon MQ, CloudAMQP, your own cluster), this chart does not manage its version — upgrade it on the provider side, following the same feature-flag prerequisite. Check for mirrored classic queues first, because 4.0 removed mirroring and any still-mirrored queue silently loses its replicas:
+
+  ```bash
+  rabbitmq-queues check_if_cluster_has_classic_queue_mirroring_policy
+  ```
+
+  If that reports a policy, migrate those queues to quorum queues (or do a blue-green migration) before upgrading.
+
+### Reaching 4.3 later: the 4.2 feature flags
+
+A node upgraded in place to 4.2 leaves the flags 4.2 introduced **disabled** — measured on a 3.13.7 → 4.2.9 upgrade: `khepri_db`, `rabbitmq_4.0.0`, `rabbitmq_4.1.0`, `rabbitmq_4.2.0` and `rabbit_exchange_type_local_random` were all disabled afterwards, and the node kept using Mnesia. RabbitMQ 4.3 requires them, so they have to be enabled before that hop.
+
+**Do this as a deliberate step once 4.2 has been running cleanly — not as part of the upgrade.** On 4.2 `khepri_db` is *stable*, so `enable_feature_flag all` enables it, which converts the metadata store from Mnesia to Khepri. That conversion cannot be undone within 4.x either, so take a fresh volume snapshot before running it. (The route back to 3.13 is already gone by this point — see the one-way note above.)
+
+```bash
+kubectl -n <namespace> exec <release>-rabbitmq-wl-0 -- rabbitmqctl enable_feature_flag all
+kubectl -n <namespace> exec <release>-rabbitmq-wl-0 -- rabbitmqctl list_feature_flags
+```
+
+Until you run this the broker is fully supported on 4.2 and Plane works normally; the only thing you cannot do is upgrade to 4.3.
+
 ## Installing Plane
 
 1. Open Terminal or any other command-line app that has access to Kubernetes tools on your local system.
@@ -482,7 +628,7 @@ ingress:
    Copy the format of constants below, paste it on Terminal to start setting environment variables, set values for each variable, and hit ENTER or RETURN.
 
    ```bash
-   PLANE_VERSION=v4.1.4 # or the last released version
+   PLANE_VERSION=v4.2.0 # or the last released version
    DOMAIN_NAME=<subdomain.domain.tld or domain.tld>
    ```
 
@@ -538,7 +684,7 @@ ingress:
 
      Make sure you set the minimum required values as below.
 
-     - `planeVersion: v4.1.4 <or the last released version>`
+     - `planeVersion: v4.2.0 <or the last released version>`
      - `license.licenseDomain: <The domain you have specified to host Plane>`
      - `ingress.enabled: <true | false>`
      - `ingress.controller: <traefik | openshift | nginx — required unless ingressClass is exactly nginx/openshift/traefik*>`
@@ -565,7 +711,7 @@ ingress:
 
 | Setting               |      Default      | Required | Description                                                                                                                                                                          |
 | --------------------- | :---------------: | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| planeVersion          |      v4.1.4       |   Yes    | Specifies the version of Plane to be deployed. Copy this from prime.plane.so.                                                                                                        |
+| planeVersion          |      v4.2.0       |   Yes    | Specifies the version of Plane to be deployed. Copy this from prime.plane.so.                                                                                                        |
 | license.licenseDomain | plane.example.com |   Yes    | The fully-qualified domain name (FQDN) in the format `sudomain.domain.tld` or `domain.tld` that the license is bound to. It is also attached to your `ingress` host to access Plane. |
 | license.licenseServer | https://prime.plane.so | | License server the instance activates and syncs with. Keep the default for online installs. |
 
@@ -776,6 +922,49 @@ the bundled datastores off. Three things to know before you use it:
 | dockerRegistry.loginid       |                      |    No    | Login ID / Username for the docker registry. Only used when `dockerRegistry.existingSecret` is empty.                                                                                                                                                                                                                               |
 | dockerRegistry.password      |                      |    No    | Password or Token for the docker registry. Only used when `dockerRegistry.existingSecret` is empty.                                                                                                                                                                                                                                 |
 
+### Image registry mirror (chart 3.15.0 and later)
+
+| Setting               | Default | Required | Description                                                                                                                                                                                                                                          |
+| --------------------- | :-----: | :------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| global.imageRegistry  |   ""    |    No    | Pull every Docker Hub image this chart uses from this registry instead, e.g. a Harbor proxy cache. Image names and tags are kept, so a chart upgrade brings the new tags with no edits. Images that already name another registry are left as they are. |
+
+```yaml
+global:
+  imageRegistry: harbor.internal/docker.io
+```
+
+```
+makeplane/backend-commercial (planeVersion v4.1.4) → harbor.internal/docker.io/makeplane/backend-commercial:v4.1.4
+makeplane/drawio:v2.6.0                            → harbor.internal/docker.io/makeplane/drawio:v2.6.0
+postgres:15.7-alpine                               → harbor.internal/docker.io/library/postgres:15.7-alpine
+docker.io/pgsty/silo:RELEASE.…                     → harbor.internal/docker.io/pgsty/silo:RELEASE.…
+busybox:1.38.0 (init containers)                   → harbor.internal/docker.io/library/busybox:1.38.0
+```
+
+- Docker Hub official images (`postgres`, `rabbitmq`, `busybox`) get `library/`, which is where Harbor and other Docker Hub proxy caches serve them.
+- `fips.enabled` still switches to the `-fips` images; they move to the mirror too.
+- Pull credentials still come from `dockerRegistry` or your own `imagePullSecrets`.
+
+**Per-service image blocks and digests.** Every `services.<svc>.image` (and `image_mc`, `init_image`) still takes the one-line form, and also accepts a block:
+
+```yaml
+services:
+  api:
+    image:
+      repository: makeplane/backend-commercial
+      digest: sha256:<digest>          # the tag still comes from planeVersion
+  drawio:
+    image:
+      registry: registry.corp.example  # a registry here overrides global.imageRegistry
+      repository: tools/drawio
+      tag: v2.6.0
+```
+
+- Fields you leave out fall back to the chart default; the Plane images take their tag from `planeVersion`. The third-party images in `values.yaml` (postgres, redis, rabbitmq, opensearch, minio) need `repository` and `tag` or `digest` in a block.
+- A digest pins the exact image and also works in the one-line form: `makeplane/drawio:v2.6.0@sha256:<digest>`. With `fips.enabled`, pin the digest of the `-fips` image.
+- With `fips.enabled`, `-fips` is added to a block with no `registry` whose `repository` is the chart default. A block that sets `registry` is used as-is, like a one-line override.
+- Helm prints one `destination for … is a table` line for each block whose chart default is a one-line string. It is informational; the block is used.
+
 ### Postgres
 
 | Setting                             |       Default        | Required | Description                                                                                                                                                                                                                                                                                                                                                                             |
@@ -845,7 +1034,8 @@ the bundled datastores off. Three things to know before you use it:
 | Setting                                 |              Default              | Required | Description                                                                                                                                                                                                                                                                                                                                |
 | --------------------------------------- | :-------------------------------: | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | services.rabbitmq.local_setup           |               true                |          | Plane uses `rabbitmq` as message queuing system. This can be hosted within kubernetes as part of helm chart deployment or can be used as hosted service remotely (e.g. aws mq or similar services). Set this to `true` when you choose to setup stateful deployment of `rabbitmq`. Mark it as `false` when using a remotely hosted service |
-| services.rabbitmq.image                 | rabbitmq:3.13.6-management-alpine |          | Using this key, user must provide the docker image name to setup the stateful deployment of `rabbitmq`. (must be set when `services.rabbitmq.local_setup=true`)                                                                                                                                                                            |
+| services.rabbitmq.image                 | rabbitmq:4.2.9-management-alpine |          | Using this key, user must provide the docker image name to setup the stateful deployment of `rabbitmq`. (must be set when `services.rabbitmq.local_setup=true`)                                                                                                                                                                            |
+| services.rabbitmq.minPlaneVersion     |                4.2.0                 |          | Lowest `planeVersion` whose `amqplib` can reach a broker that enforces the `frame_max` floor. When this chart deploys a broker tagged `4.1` or newer and `planeVersion` is an exact release below this floor, rendering fails instead of deploying a stack whose silo/live consumers cannot connect. `4.0.x` is not gated (the minimum arrived in 4.1.0). Branch, preview and prerelease tags are not compared. Set to `''` to disable the check. |
 | services.rabbitmq.pullPolicy            |           IfNotPresent            |          | Using this key, user can set the pull policy for the stateful deployment of `rabbitmq`. (must be set when `services.rabbitmq.local_setup=true`)                                                                                                                                                                                            |
 | services.rabbitmq.servicePort           |               5672                |          | This key sets the default port number to be used while setting up stateful deployment of `rabbitmq`.                                                                                                                                                                                                                                       |
 | services.rabbitmq.managementPort        |               15672               |          | This key sets the default management port number to be used while setting up stateful deployment of `rabbitmq`.                                                                                                                                                                                                                            |

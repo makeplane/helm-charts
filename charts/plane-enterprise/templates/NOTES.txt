@@ -254,8 +254,8 @@ REDIS_URL empty and has no Redis; one without the other two ignores them.
        one with Sentinel and Redis username support once it ships. Unset, or an image without a
        semver tag, gets the note. */}}
 {{- $mcpRedisMinVersion := "" }}
-{{- $mcpImage := .Values.services.mcp_server.image | default "makeplane/plane-mcp-server:v0.3.7" }}
-{{- $mcpVersion := regexFind ":v?[0-9]+\\.[0-9]+\\.[0-9]+$" $mcpImage | trimPrefix ":" | trimPrefix "v" }}
+{{- $mcpImage := include "plane.imageRef" (dict "image" .Values.services.mcp_server.image "default" "makeplane/plane-mcp-server:v0.3.7" "key" "services.mcp_server.image" "root" $) }}
+{{- $mcpVersion := regexFind ":v?[0-9]+\\.[0-9]+\\.[0-9]+$" (splitList "@" $mcpImage | first) | trimPrefix ":" | trimPrefix "v" }}
 {{- $mcpRedisNote := and .Values.services.mcp_server.enabled (or (not $mcpRedisMinVersion) (not $mcpVersion) (semverCompare (printf "< %s" $mcpRedisMinVersion) $mcpVersion)) }}
 {{- $mcpRedisNeeds := ternary (printf "makeplane/plane-mcp-server v%s or later" $mcpRedisMinVersion) "a plane-mcp-server release with Sentinel and username support" (ne $mcpRedisMinVersion "") }}
 {{- if include "plane.redisSentinel" . }}

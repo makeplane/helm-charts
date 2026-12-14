@@ -44,7 +44,7 @@ spec:
     spec:
       {{- include "plane.podScheduling" (dict "svc" .Values.services.redis "root" $) }}
       containers:
-      - image: {{ .Values.services.redis.image }}
+      - image: {{ include "plane.imageRef" (dict "image" .Values.services.redis.image "key" "services.redis.image" "root" $) }}
         imagePullPolicy: {{ .Values.services.redis.pullPolicy | default "IfNotPresent" }}
         name: {{ .Release.Name }}-redis
         stdin: true

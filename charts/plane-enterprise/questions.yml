@@ -24,10 +24,17 @@ questions:
     type: password
     show_if: "dockerRegistry.existingSecret="
 
+- variable: global.imageRegistry
+  label: Image Registry Mirror
+  description: "Pull every Docker Hub image from this registry instead, e.g. harbor.example.com/dockerhub. Leave empty to pull from Docker Hub."
+  type: string
+  default: ""
+  group: "Docker Registry"
+
 - variable: planeVersion
   label: Plane Version (Docker Image Tag)
   type: string
-  default: v4.1.4
+  default: v4.2.0
   required: true
   group: "Docker Registry"
   subquestions:
@@ -1853,7 +1860,7 @@ questions:
   - variable: services.rabbitmq.image
     label: "Docker Image"
     type: string
-    default: "rabbitmq:3.13.6-management-alpine"
+    default: "rabbitmq:4.2.9-management-alpine"
     show_if: "services.rabbitmq.local_setup=true"
   - variable: services.rabbitmq.pullPolicy
     label: "RabbitMQ Pull Policy"

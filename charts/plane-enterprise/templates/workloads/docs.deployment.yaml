@@ -8,7 +8,7 @@ than a path prefix on the license domain.
 The tag is services.docs.version, a docs release independent of planeVersion. The image runs as
 uid 1000, gid 0 and works under an arbitrary UID, so the securityContext helpers apply.
 */ -}}
-{{- if .Values.services.docs.enabled }}
+{{- if (.Values.services.docs | default dict).enabled }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -61,7 +61,7 @@ spec:
         imagePullPolicy: {{ .Values.services.docs.pullPolicy | default "IfNotPresent" }}
         {{- /* Not plane.image: docs has its own version tag and no -fips build, so fips.enabled
              leaves this image as-is. It serves static pages and does no cryptography of its own. */}}
-        image: {{ .Values.services.docs.image | default "makeplane/plane-docs-commercial" }}:{{ .Values.services.docs.version | default "v3.0.0" }}
+        image: {{ include "plane.imageRef" (dict "image" .Values.services.docs.image "default" "makeplane/plane-docs-commercial" "tag" (toString (.Values.services.docs.version | default "v3.0.0")) "key" "services.docs.image" "root" $) }}
         ports:
         - containerPort: 8080
         readinessProbe:

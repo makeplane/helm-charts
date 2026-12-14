@@ -50,7 +50,7 @@ spec:
         fsGroup: {{ . }}
       {{- end }}
       containers:
-      - image: {{ .Values.services.opensearch.image }}
+      - image: {{ include "plane.imageRef" (dict "image" .Values.services.opensearch.image "key" "services.opensearch.image" "root" $) }}
         imagePullPolicy: {{ .Values.services.opensearch.pullPolicy | default "IfNotPresent" }}
         name: {{ .Release.Name }}-opensearch
         stdin: true

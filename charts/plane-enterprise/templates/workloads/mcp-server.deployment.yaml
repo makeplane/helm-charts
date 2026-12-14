@@ -47,14 +47,14 @@ spec:
     spec:
       {{- include "plane.podScheduling" (dict "svc" .Values.services.mcp_server "root" $) }}
       {{- include "plane.podSecurityContext" . }}
-      {{- with (include "plane.s3CAPodSpec" (dict "root" $ "image" (.Values.services.mcp_server.image | default "makeplane/plane-mcp-server:v0.3.7") "pullPolicy" (.Values.services.mcp_server.pullPolicy | default "Always"))) }}
+      {{- with (include "plane.s3CAPodSpec" (dict "root" $ "image" (include "plane.imageRef" (dict "image" .Values.services.mcp_server.image "default" "makeplane/plane-mcp-server:v0.3.7" "key" "services.mcp_server.image" "root" $)) "pullPolicy" (.Values.services.mcp_server.pullPolicy | default "Always"))) }}
 {{ . | indent 6 }}
       {{- end }}
       containers:
       - name: {{ .Release.Name }}-mcp-server
         {{- include "plane.containerSecurityContext" . }}
         imagePullPolicy: {{ .Values.services.mcp_server.pullPolicy | default "Always" }}
-        image: {{ .Values.services.mcp_server.image | default "makeplane/plane-mcp-server:v0.3.7" }}
+        image: {{ include "plane.imageRef" (dict "image" .Values.services.mcp_server.image "default" "makeplane/plane-mcp-server:v0.3.7" "key" "services.mcp_server.image" "root" $) }}
         {{- with (include "plane.s3CAVolumeMounts" .) }}
 {{ . | indent 8 }}
         {{- end }}
@@ -113,8 +113,8 @@ spec:
                  Never in Sentinel mode: there is usually no env.redis_host, so this became
                  rediss://:6379/, which released servers try before anything else. TLS there
                  comes from REDIS_SSL / REDIS_SENTINEL_SSL, which its Sentinel path reads. */}}
-          {{- $mcpImage := .Values.services.mcp_server.image | default "makeplane/plane-mcp-server:v0.3.7" }}
-          {{- $mcpVersion := regexFind ":v?[0-9]+\\.[0-9]+\\.[0-9]+$" $mcpImage | trimPrefix ":" | trimPrefix "v" }}
+          {{- $mcpImage := include "plane.imageRef" (dict "image" .Values.services.mcp_server.image "default" "makeplane/plane-mcp-server:v0.3.7" "key" "services.mcp_server.image" "root" $) }}
+          {{- $mcpVersion := regexFind ":v?[0-9]+\\.[0-9]+\\.[0-9]+$" (splitList "@" $mcpImage | first) | trimPrefix ":" | trimPrefix "v" }}
           {{- if and $mcpVersion (semverCompare "<0.3.2" $mcpVersion) }}
           {{- fail (printf "env.redis_ssl with external_secrets.redis needs services.mcp_server.image v0.3.2 or later (got %s): older images do not encrypt the token-store connection to Redis." $mcpImage) }}
           {{- end }}
