@@ -650,6 +650,39 @@ Caller must nindent to the correct depth.
 {{- end -}}
 
 {{/*
+The init container that assembles the custom CA bundle for silo's image, shared by the
+silo Deployment and its migrator Job. Call with the root context, directly under
+initContainers (it carries its own indentation).
+*/}}
+{{- define "plane.siloCAInitContainer" -}}
+{{- if include "plane.s3CAEnabled" . }}
+      - name: prepare-ca-bundle
+        image: {{ include "plane.imageRef" (dict "image" .Values.services.silo.init_image "default" "busybox:1.38.0" "key" "services.silo.init_image" "root" $) }}
+        imagePullPolicy: IfNotPresent
+        {{- include "plane.containerSecurityContext" . }}
+        command:
+          - /bin/sh
+          - -c
+          - |
+            set -e
+            echo "Preparing custom CA bundle for Node.js..."
+            if [ "$(ls -A /s3-custom-ca)" ]; then
+              cat /s3-custom-ca/* > /ca-bundle/custom-ca-bundle.crt
+              echo "CA bundle created at /ca-bundle/custom-ca-bundle.crt"
+            else
+              echo "No custom CA certificates found, creating empty bundle"
+              touch /ca-bundle/custom-ca-bundle.crt
+            fi
+        volumeMounts:
+          - name: s3-custom-ca
+            mountPath: /s3-custom-ca
+            readOnly: true
+          - name: ca-bundle
+            mountPath: /ca-bundle
+{{- end }}
+{{- end -}}
+
+{{/*
 OpenTelemetry — returns "true" when observability.otel.enabled is set, else "".
 */}}
 {{- define "plane.otel.enabled" -}}
