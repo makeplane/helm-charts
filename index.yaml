@@ -769,6 +769,21 @@ entries:
   plane-enterprise:
   - apiVersion: v2
     appVersion: 4.2.0
+    created: "2026-12-15T08:41:02.109656276Z"
+    description: Meet Plane. An Enterprise software development tool to manage issues,
+      sprints, and product roadmaps with peace of mind.
+    digest: 5120d291f4f233b190b02c437b1170c05146ca4dea2e31f217ff30e3f4c0936d
+    home: https://plane.so/
+    icon: https://plane.so/favicon/favicon-32x32.png
+    name: plane-enterprise
+    sources:
+    - https://github.com/makeplane/plane-ee
+    type: application
+    urls:
+    - https://github.com/makeplane/helm-charts/releases/download/plane-enterprise-4.0.1/plane-enterprise-4.0.1.tgz
+    version: 4.0.1
+  - apiVersion: v2
+    appVersion: 4.2.0
     created: "2026-12-14T11:36:18.754253798Z"
     description: Meet Plane. An Enterprise software development tool to manage issues,
       sprints, and product roadmaps with peace of mind.
@@ -2878,6 +2893,25 @@ entries:
     version: 1.0.4
   plane-mcp-server:
   - apiVersion: v2
+    appVersion: v4.2.0
+    created: "2026-12-15T08:41:02.341862004Z"
+    dependencies:
+    - condition: services.valkey.local_setup
+      name: valkey
+      repository: https://valkey.io/valkey-helm/
+      version: ~0.11.0
+    description: plane-mcp-server Setup
+    digest: 0c755d8f533330e5415ae0cb4d9f791c426f64edbe3d3b2984d5cd9e1327d9cc
+    home: https://plane.so
+    icon: https://plane.so/favicon/favicon-32x32.png
+    name: plane-mcp-server
+    sources:
+    - https://github.com/makeplane/plane-mcp-server
+    type: application
+    urls:
+    - https://github.com/makeplane/helm-charts/releases/download/plane-mcp-server-1.2.0/plane-mcp-server-1.2.0.tgz
+    version: 1.2.0
+  - apiVersion: v2
     appVersion: v0.3.7
     created: "2026-12-08T14:07:49.158388235Z"
     dependencies:
@@ -2934,4 +2968,4 @@ entries:
     urls:
     - https://github.com/makeplane/helm-charts/releases/download/plane-mcp-server-1.0.0/plane-mcp-server-1.0.0.tgz
     version: 1.0.0
-generated: "2026-12-14T11:36:18.754530076Z"
+generated: "2026-12-15T08:41:02.342441196Z"
