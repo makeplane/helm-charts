@@ -982,6 +982,7 @@ services:
     # Redis for the MCP server's OAuth tokens, used instead of the shared Redis settings
     # (redis://host:6379/1; rediss:// for TLS). Required in Sentinel mode, which the MCP
     # server doesn't use. Empty outside Sentinel mode keeps the shared Redis, as before.
+    # With external_secrets.mcp_server_env_existingSecret, put REDIS_URL in that Secret instead.
     redis_url: ''
     # Password for redis_url when the URL has none. Prefer
     # external_secrets.redis.mcpPasswordKey.

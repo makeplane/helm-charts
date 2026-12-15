@@ -104,6 +104,21 @@ service to one node, which is what Sentinel mode exists to avoid.
 {{- end }}
 {{- end }}
 
+{{- /* With an existing MCP Secret the chart renders no MCP Secret, so these values would be
+       dropped. Messages name the keys only, never their values. */}}
+{{- if .Values.services.mcp_server.enabled }}
+{{- $mcpSet := list }}
+{{- if trim (.Values.services.mcp_server.redis_url | default "" | toString) }}{{- $mcpSet = append $mcpSet "services.mcp_server.redis_url" }}{{- end }}
+{{- if .Values.services.mcp_server.redis_password }}{{- $mcpSet = append $mcpSet "services.mcp_server.redis_password" }}{{- end }}
+{{- if .Values.external_secrets.redis.mcpPasswordKey }}{{- $mcpSet = append $mcpSet "external_secrets.redis.mcpPasswordKey" }}{{- end }}
+{{- if and $mcpSet (not (empty .Values.external_secrets.mcp_server_env_existingSecret)) }}
+{{- fail (printf "external_secrets.mcp_server_env_existingSecret is set together with %s. The chart renders no MCP Secret then, so the MCP server's Redis settings must come from the existing Secret only: put REDIS_URL (and REDIS_PASSWORD if needed) there and clear %s." (join ", " $mcpSet) (join ", " $mcpSet)) }}
+{{- end }}
+{{- if and .Values.external_secrets.redis.mcpPasswordKey (not .Values.external_secrets.redis.secretName) }}
+{{- fail "external_secrets.redis.mcpPasswordKey is set but external_secrets.redis.secretName is empty. The key is read from that Secret: set external_secrets.redis.secretName, or use services.mcp_server.redis_password, or clear external_secrets.redis.mcpPasswordKey." }}
+{{- end }}
+{{- end }}
+
 {{- /* The MCP Redis password goes with services.mcp_server.redis_url only. */}}
 {{- if and .Values.services.mcp_server.enabled (not (include "plane.mcpOwnRedis" .)) (or .Values.services.mcp_server.redis_password (and .Values.external_secrets.redis.secretName .Values.external_secrets.redis.mcpPasswordKey)) }}
 {{- fail "services.mcp_server.redis_password or external_secrets.redis.mcpPasswordKey is set but services.mcp_server.redis_url is empty. The password is for that URL: set services.mcp_server.redis_url, or clear the password." }}

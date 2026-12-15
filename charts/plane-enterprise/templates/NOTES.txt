@@ -270,7 +270,12 @@ Redis Sentinel mode: services follow master "{{ .Values.env.redis_sentinel_maste
   - Needs {{ $redisNeeds }}.
 {{- if .Values.services.mcp_server.enabled }}
   - The MCP server doesn't use Sentinel: it keeps OAuth tokens in its own Redis,
+{{- if empty .Values.external_secrets.mcp_server_env_existingSecret }}
     services.mcp_server.redis_url, and gets none of the shared Redis settings.
+{{- else }}
+    the REDIS_URL in external_secrets.mcp_server_env_existingSecret, and gets none
+    of the shared Redis settings.
+{{- end }}
 {{- end }}
   - While upgrading from a Plane version without silo's durable schedule, or if your
     Redis refuses EVAL, set notify-keyspace-events to include E and x in the config
