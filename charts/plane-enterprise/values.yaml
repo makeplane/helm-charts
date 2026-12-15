@@ -654,6 +654,14 @@ services:
     podDisruptionBudget: {}
     labels: {}
     annotations: {}
+    # Job that applies silo's own database migrations (`node apps/silo migrate`)
+    # after Django's. Silo images up to v4.2.0 don't have the command and the Job
+    # fails on them: enable it only with a planeVersion newer than v4.2.0.
+    # See "Silo database" in the README.
+    migrator:
+      enabled: false
+      # Upper bound for the Job, the wait for Django's migrations included.
+      activeDeadlineSeconds: 3600
     connectors:
       slack:
         enabled: false
@@ -1256,7 +1264,7 @@ global:
 
   # Render identical manifests for identical values, for GitOps tools (ArgoCD,
   # Flux, Fleet) that otherwise show the release as permanently out of sync. The
-  # migrator, Plane AI migrator, Argus migrator and MinIO bucket Jobs are then
+  # migrator, Plane AI migrator, Argus migrator, silo migrator and MinIO bucket Jobs are then
   # named after a hash of their own spec instead of the render time, so they rerun
   # only when something in them changes (an image, config, or the chart version).
   # A failed Job is not retried by re-rendering the same values: delete it, or set
@@ -1440,6 +1448,15 @@ env:
     jira_server_issues_page_size: 50
     jira_server_issues_parallel_pages: 1
     cursor_webhook_secret: 'TTqazTcoBajYKzIAeIKFZeTX9czAoUsG'
+    # Silo's own tables. Leave database_url empty to keep them in the Plane database,
+    # in their own schema. With external_secrets.silo_env_existingSecret, put
+    # SILO_DATABASE_URL in that Secret instead.
+    database_url: ''
+    # Set it once, before the first migrate: a later change points silo at a new,
+    # empty schema.
+    database_schema: 'silo'
+    # Most connections one silo process opens for these tables, on top of its Plane pool.
+    database_pool_size: 10
 
   argus_envs:
     # REQUIRED when services.argus.enabled. HKDF master key for finding

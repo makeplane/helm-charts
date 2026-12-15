@@ -95,3 +95,17 @@ the pod runs but nothing routes to it.
 {{- if and (.Values.services.docs | default dict).enabled (kindIs "string" .Values.services.docs.image) (contains ":" (.Values.services.docs.image | default "" | splitList "/" | last)) }}
 {{- fail (printf "services.docs.image (%s) includes a tag. Set the repository only and put the docs version in services.docs.version." .Values.services.docs.image) }}
 {{- end }}
+
+{{- /*
+`node apps/silo migrate` exits 0 on these mistakes while silo's tables are not in use, so the
+Job would complete with nothing applied. The rules are silo's own.
+*/ -}}
+{{- if and .Values.services.silo.enabled (.Values.services.silo.migrator | default dict).enabled }}
+{{- $schema := .Values.env.silo_envs.database_schema | default "silo" | toString }}
+{{- if or (not (regexMatch "^[a-z_][a-z0-9_]{0,62}$" $schema)) (has $schema (list "public" "information_schema")) (hasPrefix "pg_" $schema) }}
+{{- fail (printf "env.silo_envs.database_schema (%q) is not a name silo accepts. Use lowercase letters, digits and \"_\", not starting with a digit, at most 63 characters; \"public\", \"information_schema\" and names starting with \"pg_\" are refused." $schema) }}
+{{- end }}
+{{- if lt (.Values.env.silo_envs.database_pool_size | default 10 | int) 2 }}
+{{- fail "env.silo_envs.database_pool_size must be at least 2: silo's migrator holds its lock on one connection and applies migrations on another." }}
+{{- end }}
+{{- end }}

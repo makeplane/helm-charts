@@ -430,6 +430,24 @@ questions:
     label: "Cursor Webhook Secret"
     type: string
     default: "TTqazTcoBajYKzIAeIKFZeTX9czAoUsG"
+  - variable: services.silo.migrator.enabled
+    label: "Run Silo Database Migrations"
+    description: "Runs silo's migrate command as a Job. Needs a Plane version newer than v4.2.0."
+    type: boolean
+    default: false
+  - variable: env.silo_envs.database_url
+    label: "Silo Database URL"
+    description: "Leave empty to keep silo's tables in the Plane database."
+    type: string
+    default: ""
+  - variable: env.silo_envs.database_schema
+    label: "Silo Database Schema"
+    type: string
+    default: "silo"
+  - variable: env.silo_envs.database_pool_size
+    label: "Silo Database Pool Size"
+    type: int
+    default: 10
 - variable: services.silo.connectors.slack.enabled
   label: "Slack Integration"
   type: boolean
