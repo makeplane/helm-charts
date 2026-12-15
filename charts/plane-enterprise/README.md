@@ -1047,7 +1047,7 @@ services:
 | external_secrets.rabbitmq.secretName    |            |          | Name of an existing Secret holding the RabbitMQ username and password. Note this is separate from `external_secrets.rabbitmq_existingSecret`, which configures the **bundled** broker. |
 | external_secrets.rabbitmq.usernameKey   |  username  |          | Key inside that Secret holding the username. `passwordKey`, and optionally `hostKey` / `portKey` / `vhostKey`, work the same way. |
 
-To run the bundled broker non-root with a read-only root filesystem (tested with `rabbitmq:3.13.6-management-alpine`):
+To run the bundled broker non-root with a read-only root filesystem (tested with `rabbitmq:4.2.9-management-alpine`):
 
 ```yaml
 services:
