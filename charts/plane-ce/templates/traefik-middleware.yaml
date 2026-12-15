@@ -9,5 +9,22 @@ metadata:
 spec:
   buffering:
     maxRequestBodyBytes: {{ .Values.ingress.traefik.maxRequestBodyBytes | default 5242880 }}
-
+---
+{{/*
+  Temporary (302) so browsers do not permanently cache a bad Location
+  (e.g. with the container port). Relative replacement keeps the browser
+  scheme when TLS ends upstream.
+*/}}
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ .Release.Name }}-trailing-slash
+  labels:
+    {{- include "plane.commonLabels" $ | nindent 4 }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  redirectRegex:
+    regex: "^[a-z]+://[^/]+/(god-mode|spaces|live)(\\?.*)?$"
+    replacement: "/${1}/${2}"
+    permanent: false
 {{- end }}

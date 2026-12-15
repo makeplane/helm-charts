@@ -14,33 +14,46 @@ spec:
   routes:
 
   # IMPORTANT: specific paths FIRST
+  {{/*
+    Explicit priorities: Traefik can otherwise prefer the catch-all PathPrefix(`/`)
+    over more specific routes depending on rule length / middleware side effects.
+    Equal priorities do not fall back to rule length, and PathPrefix is a character
+    prefix, so these routes match a path segment. Otherwise /spaces-assets hits
+    /spaces instead of the MinIO bucket route.
+  */}}
 
-  - match: Host(`{{ .Values.ingress.appHost }}`) && PathPrefix(`/spaces`)
+  - match: Host(`{{ .Values.ingress.appHost }}`) && (Path(`/spaces`) || PathPrefix(`/spaces/`))
     kind: Rule
+    priority: 100
     middlewares:
+      - name: {{ .Release.Name }}-trailing-slash
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-space
         port: 3000
 
-  - match: Host(`{{ .Values.ingress.appHost }}`) && PathPrefix(`/god-mode`)
+  - match: Host(`{{ .Values.ingress.appHost }}`) && (Path(`/god-mode`) || PathPrefix(`/god-mode/`))
     kind: Rule
+    priority: 100
     middlewares:
+      - name: {{ .Release.Name }}-trailing-slash
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-admin
         port: 3000
 
-  - match: Host(`{{ .Values.ingress.appHost }}`) && PathPrefix(`/api`)
+  - match: Host(`{{ .Values.ingress.appHost }}`) && (Path(`/api`) || PathPrefix(`/api/`))
     kind: Rule
+    priority: 100
     middlewares:
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-api
         port: 8000
 
-  - match: Host(`{{ .Values.ingress.appHost }}`) && PathPrefix(`/auth`)
+  - match: Host(`{{ .Values.ingress.appHost }}`) && (Path(`/auth`) || PathPrefix(`/auth/`))
     kind: Rule
+    priority: 100
     middlewares:
       - name: {{ .Release.Name }}-body-limit
     services:
@@ -49,15 +62,18 @@ spec:
 
   - match: Host(`{{ .Values.ingress.appHost }}`) && PathPrefix(`/static/`)
     kind: Rule
+    priority: 100
     middlewares:
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-api
         port: 8000
 
-  - match: Host(`{{ .Values.ingress.appHost }}`) && PathPrefix(`/live`)
+  - match: Host(`{{ .Values.ingress.appHost }}`) && (Path(`/live`) || PathPrefix(`/live/`))
     kind: Rule
+    priority: 100
     middlewares:
+      - name: {{ .Release.Name }}-trailing-slash
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-live
@@ -66,6 +82,7 @@ spec:
   {{- if and .Values.minio.local_setup .Values.env.docstore_bucket }}
   - match: Host(`{{ .Values.ingress.appHost }}`) && PathPrefix(`/{{ .Values.env.docstore_bucket }}`)
     kind: Rule
+    priority: 100
     middlewares:
       - name: {{ .Release.Name }}-body-limit
     services:
@@ -76,6 +93,7 @@ spec:
   # LAST: catch all
   - match: Host(`{{ .Values.ingress.appHost }}`) && PathPrefix(`/`)
     kind: Rule
+    priority: 1
     middlewares:
       - name: {{ .Release.Name }}-body-limit
     services:
