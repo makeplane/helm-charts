@@ -973,7 +973,7 @@ services:
     cpuLimit: 500m
     memoryRequest: 150Mi
     cpuRequest: 100m
-    image: makeplane/plane-mcp-server:v0.3.7
+    image: makeplane/plane-mcp-server:v4.2.0
     pullPolicy: Always
     assign_cluster_ip: false
     path_prefix: '/mcp'
