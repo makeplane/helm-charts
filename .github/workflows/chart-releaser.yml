@@ -1,7 +1,11 @@
 name: Chart Release
 
+# Runs on every push to master (a merged promotion or hotfix, RELEASING.md) for the charts it changed,
+# and by hand for the charts ticked. Off master it publishes branch builds under <branch>/.
 on:
-  workflow_dispatch: 
+  push:
+    branches: [master]
+  workflow_dispatch:
     inputs:
       plane-ce:
         description: 'Build Plane CE'
@@ -33,10 +37,46 @@ env:
   PAGES_INDEX_PATH: ""
 
 jobs:
+  # Which charts to release: the ticked ones, or on a push the ones whose files changed.
+  select:
+    runs-on: ubuntu-24.04
+    outputs:
+      plane-ce: ${{ steps.pick.outputs.plane-ce }}
+      plane-ee: ${{ steps.pick.outputs.plane-ee }}
+      plane-mcp-server: ${{ steps.pick.outputs.plane-mcp-server }}
+      any: ${{ steps.pick.outputs.any }}
+    steps:
+      - name: Checkout
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Pick the charts
+        id: pick
+        env:
+          BEFORE: ${{ github.event.before }}
+          IN_CE: ${{ github.event.inputs.plane-ce }}
+          IN_EE: ${{ github.event.inputs.plane-ee }}
+          IN_MCP: ${{ github.event.inputs.plane-mcp-server }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- charts/ | awk -F/ 'NF > 2 { print $2 }' | sort -u)
+            has() { if grep -qx "$1" <<< "$changed"; then echo true; else echo false; fi; }
+            ce=$(has "$CHART_NAME_CE") ee=$(has "$CHART_NAME_ENTERPRISE") mcp=$(has "$CHART_NAME_MCP_SERVER")
+          else
+            ce="$IN_CE" ee="$IN_EE" mcp="$IN_MCP"
+          fi
+          any=false
+          if [ "$ce" = true ] || [ "$ee" = true ] || [ "$mcp" = true ]; then any=true; fi
+          printf 'plane-ce=%s\nplane-ee=%s\nplane-mcp-server=%s\nany=%s\n' "$ce" "$ee" "$mcp" "$any" | tee -a "$GITHUB_OUTPUT"
+
   # services.docs.version is the default docs release a plane-enterprise install gets when it
   # turns docs on. Refuse to release a chart whose default was never published.
   docs-image:
-    if: ${{ github.event.inputs.plane-ee == 'true' }}
+    needs: select
+    if: ${{ needs.select.outputs.plane-ee == 'true' }}
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
@@ -54,11 +94,15 @@ jobs:
           fi
 
   setup:
-    needs: docs-image
-    if: ${{ !failure() && !cancelled() && (github.event.inputs.plane-ce == 'true' || github.event.inputs.plane-ee == 'true' || github.event.inputs.plane-mcp-server == 'true') }}
+    needs: [select, docs-image]
+    if: ${{ !failure() && !cancelled() && needs.select.outputs.any == 'true' }}
     runs-on: ubuntu-22.04
     permissions:
       contents: write
+    env:
+      BUILD_CE: ${{ needs.select.outputs.plane-ce }}
+      BUILD_EE: ${{ needs.select.outputs.plane-ee }}
+      BUILD_MCP: ${{ needs.select.outputs.plane-mcp-server }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -101,13 +145,13 @@ jobs:
 
       - name: Remove unwanted charts
         run: |
-          if [ "${{ github.event.inputs.plane-ce }}" = "false" ]; then
+          if [ "$BUILD_CE" != "true" ]; then
             rm -rf charts/${{ env.CHART_NAME_CE }}
           fi
-          if [ "${{ github.event.inputs.plane-ee }}" = "false" ]; then
+          if [ "$BUILD_EE" != "true" ]; then
             rm -rf charts/${{ env.CHART_NAME_ENTERPRISE }}
           fi
-          if [ "${{ github.event.inputs.plane-mcp-server }}" = "false" ]; then
+          if [ "$BUILD_MCP" != "true" ]; then
             rm -rf charts/${{ env.CHART_NAME_MCP_SERVER }}
           fi
 
@@ -115,15 +159,15 @@ jobs:
         if: github.ref_name != 'master'
         run: |
           flatBranchName=$(echo "${{ env.TARGET_BRANCH }}" | sed 's/\//\-/g')
-          if [ "${{ github.event.inputs.plane-ce }}" = "true" ]; then
+          if [ "$BUILD_CE" = "true" ]; then
             sed -i "s/name: \(.*\)/name: \1-${flatBranchName}/" charts/${{ env.CHART_NAME_CE }}/Chart.yaml
           fi
 
-          if [ "${{ github.event.inputs.plane-ee }}" = "true" ]; then
+          if [ "$BUILD_EE" = "true" ]; then
             sed -i "s/name: \(.*\)/name: \1-${flatBranchName}/" charts/${{ env.CHART_NAME_ENTERPRISE }}/Chart.yaml
           fi
 
-          if [ "${{ github.event.inputs.plane-mcp-server }}" = "true" ]; then
+          if [ "$BUILD_MCP" = "true" ]; then
             sed -i "s/name: \(.*\)/name: \1-${flatBranchName}/" charts/${{ env.CHART_NAME_MCP_SERVER }}/Chart.yaml
           fi
 
@@ -163,10 +207,14 @@ jobs:
 
   publish:
     if: ${{ !failure() && !cancelled() && needs.setup.result == 'success' && github.ref_name == 'master' }}
-    needs: setup
+    needs: [select, setup]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
+    env:
+      BUILD_CE: ${{ needs.select.outputs.plane-ce }}
+      BUILD_EE: ${{ needs.select.outputs.plane-ee }}
+      BUILD_MCP: ${{ needs.select.outputs.plane-mcp-server }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -189,13 +237,13 @@ jobs:
 
       - name: Copy Readme
         run: |
-          if [ "${{ github.event.inputs.plane-ce }}" = "true" ]; then
+          if [ "$BUILD_CE" = "true" ]; then
             cp code/charts/plane-ce/README.md pages/content/plane-ce.md
           fi
-          if [ "${{ github.event.inputs.plane-ee }}" = "true" ]; then
+          if [ "$BUILD_EE" = "true" ]; then
             cp code/charts/plane-enterprise/README.md pages/content/plane-ee.md
           fi
-          if [ "${{ github.event.inputs.plane-mcp-server }}" = "true" ]; then
+          if [ "$BUILD_MCP" = "true" ]; then
             cp code/charts/plane-mcp-server/README.md pages/content/plane-mcp-server.md
           fi
 

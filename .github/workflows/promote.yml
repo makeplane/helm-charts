@@ -1,0 +1,59 @@
+name: Promote charts
+
+# Promotes preview to master through one PR from release/next (RELEASING.md). An app release starts it:
+#   gh api repos/makeplane/helm-charts/dispatches -f event_type=promote-charts \
+#     -f 'client_payload[source]=plane-ee' -f 'client_payload[release]=v4.2.1'
+# Run it by hand to promote the changed charts alone (no source), or to redo a release's promotion.
+on:
+  repository_dispatch:
+    types: [promote-charts]
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "Release source from .github/release-train.conf (plane-ee, plane-ce). Empty: the changed charts alone."
+        type: string
+        default: ""
+      release:
+        description: "Its release tag, e.g. v4.2.1"
+        type: string
+        default: ""
+      dry_run:
+        description: "Show what would change and push nothing"
+        type: boolean
+        default: false
+
+# One promotion at a time: each one reads and rewrites release/next.
+concurrency:
+  group: promote-charts
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write # starts the chart release after a promotion it merges itself
+
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+
+      - name: Promote
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ inputs.source || github.event.client_payload.source }}
+          RELEASE: ${{ inputs.release || github.event.client_payload.release }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+          NOTES: ${{ github.event.client_payload.notes }}
+        run: |
+          [[ "$SOURCE" =~ ^[a-z0-9-]*$ ]] || { echo "::error::Unexpected source: $SOURCE"; exit 1; }
+          [[ "$RELEASE" =~ ^[A-Za-z0-9.-]*$ ]] || { echo "::error::Unexpected release: $RELEASE"; exit 1; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          .github/scripts/release-train/promote-run.sh

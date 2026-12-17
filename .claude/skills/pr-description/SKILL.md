@@ -9,8 +9,9 @@ Write PR descriptions that let a reviewer understand **what changed, why, and ho
 
 ## How to gather the facts (do this before writing)
 
-1. `git diff master...HEAD --stat` and a full `git diff master...HEAD` to see exactly what changed.
-2. `git log master..HEAD --oneline` for the commits on the branch.
+1. `git diff preview...HEAD --stat` and a full `git diff preview...HEAD` to see exactly what changed
+   (`master` instead of `preview` for a `hotfix/*` branch).
+2. `git log preview..HEAD --oneline` for the commits on the branch.
 3. For Helm chart changes, identify the **rendered effect**: which templates consume the changed values, and under what conditions they render. Run `helm template` to confirm before claiming behavior.
 4. Note whether the change alters **default behavior** or is opt-in / docs-only — reviewers care about this most.
 
@@ -51,7 +52,11 @@ Exactly what was run and what was observed. For charts, prefer `helm template` o
 
 ## Commit & PR mechanics for this repo
 
-- Base branch is `master`. Never commit directly to `master` — branch first.
+- Base branch is `preview` (RELEASING.md): `gh pr create --base preview`. Never commit to `preview` or
+  `master` directly — branch first.
+- Do not change `version:` in `Chart.yaml`: the promotion at the next release sets it, and the PR check
+  fails a PR into `preview` that does. Only a `hotfix/*` branch into `master` bumps it itself.
+- The PR title is the squash commit and decides the version bump: write it as a Conventional Commit
+  (`fix(plane-enterprise): …` is a patch, `feat(…)` a minor, `feat(…)!:` a major).
 - End commit messages with the `Co-Authored-By: Claude ...` trailer.
 - End PR bodies with the `🤖 Generated with [Claude Code]` line.
-- Create the PR with `gh pr create --base master`.

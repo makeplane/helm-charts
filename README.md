@@ -18,6 +18,12 @@ Each chart includes defaults, is configurable via `values.yaml`, and follows sta
 
 The table of which Plane version each plane-enterprise chart installs is in [charts/plane-enterprise/README.md](./charts/plane-enterprise/README.md#plane-version-for-each-chart-version).
 
+## Contributing and releases
+
+Chart PRs go to the `preview` branch and leave `version:` alone; charts are released with each Plane
+release. [RELEASING.md](./RELEASING.md) has the details, including the preview channel at
+`https://helm.plane.so/preview` and how to ship a hotfix.
+
 ## Getting started
 
 Choose the edition you want to deploy and follow the instructions in the corresponding chart README. Each chart README documents:

@@ -1,0 +1,31 @@
+name: Back-merge
+
+# After every change to master (a promotion or a hotfix), merge master into preview so preview carries
+# the released versions. A promotion that promote.yml merges itself back-merges in that run instead:
+# its merge, made with GITHUB_TOKEN, starts no workflow.
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: back-merge
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  back-merge:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Merge master into preview
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          .github/scripts/release-train/back-merge.sh

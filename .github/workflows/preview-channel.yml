@@ -1,0 +1,99 @@
+name: Preview channel
+
+# Publishes each chart that differs from master as a signed prerelease of its next version,
+# <next>-preview.<run number>, at https://helm.plane.so/preview (RELEASING.md). Released charts are not touched.
+#   helm repo add plane-preview https://helm.plane.so/preview
+#   helm search repo plane-preview --devel
+on:
+  push:
+    branches: [preview]
+  workflow_dispatch:
+
+concurrency:
+  group: preview-channel
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  GNUPGHOME: ${{ github.workspace }}/.gnupg
+  GPG_KEY_NAME: ${{ secrets.GPG_KEY_NAME }}
+  GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+  GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: code
+          fetch-depth: 0
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+
+      - name: Prepare the GPG key
+        run: |
+          mkdir -p "$GNUPGHOME"
+          chmod 700 "$GNUPGHOME"
+          # Only gpg-agent options go in gpg-agent.conf: GnuPG 2.4 refuses to start the agent on an
+          # unknown one.
+          echo "use-agent" >> "$GNUPGHOME/gpg.conf"
+          echo "pinentry-mode loopback" >> "$GNUPGHOME/gpg.conf"
+          echo "no-tty" >> "$GNUPGHOME/gpg.conf"
+          echo "allow-loopback-pinentry" >> "$GNUPGHOME/gpg-agent.conf"
+          printf '%s' "$GPG_PASSPHRASE" > "$GNUPGHOME/gpg-passphrase"
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --yes --pinentry-mode loopback --passphrase-file "$GNUPGHOME/gpg-passphrase" --import
+          # Helm reads the legacy keyring format.
+          gpg --batch --pinentry-mode loopback --passphrase-file "$GNUPGHOME/gpg-passphrase" --export-secret-keys > "$GNUPGHOME/secring.gpg"
+          chmod 400 "$GNUPGHOME/secring.gpg"
+
+      - name: Package the changed charts
+        id: build
+        working-directory: code
+        env:
+          OUT_DIR: ${{ runner.temp }}/preview-packages
+          BUILD_NUMBER: ${{ github.run_number }}
+          SIGN_KEY: ${{ secrets.GPG_KEY_NAME }}
+          SIGN_KEYRING: ${{ github.workspace }}/.gnupg/secring.gpg
+          SIGN_PASSPHRASE_FILE: ${{ github.workspace }}/.gnupg/gpg-passphrase
+        run: |
+          .github/scripts/release-train/preview-build.sh
+          if [ -s "$OUT_DIR/built.txt" ]; then echo "built=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Checkout gh-pages
+        if: steps.build.outputs.built == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: pages
+
+      - name: Publish
+        if: steps.build.outputs.built == 'true'
+        env:
+          PAGES_DIR: pages
+          PACKAGES_DIR: ${{ runner.temp }}/preview-packages
+        run: |
+          code/.github/scripts/release-train/publish-preview.sh
+          cd pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add preview
+          git commit -qm "Preview channel: $(paste -sd, "$PACKAGES_DIR/built.txt")"
+          # The release workflow also pushes here: rebase onto it and retry.
+          for attempt in 1 2 3; do
+            git push -q origin gh-pages && break
+            [ "$attempt" = 3 ] && exit 1
+            git pull -q --rebase origin gh-pages
+          done
+          {
+            echo "### Preview channel"
+            echo
+            echo '```'
+            echo "helm repo add plane-preview https://helm.plane.so/preview"
+            while read -r name version; do echo "helm upgrade --install <release> plane-preview/$name --version $version"; done < "$PACKAGES_DIR/built.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
