@@ -5,6 +5,23 @@ entries:
       artifacthub.io/license: AGPL-3.0
     apiVersion: v2
     appVersion: 1.5.1
+    created: "2026-12-17T08:21:05.741854066Z"
+    description: Meet Plane. An open-source software development tool to manage issues,
+      sprints, and product roadmaps with peace of mind.
+    digest: 42e142e9bb45d1223f07e91043492f891a072450f1ffc30c69172bb62f7bc8b8
+    home: https://plane.so
+    icon: https://plane.so/favicon/favicon-32x32.png
+    name: plane-ce
+    sources:
+    - https://github.com/makeplane/plane
+    type: application
+    urls:
+    - https://github.com/makeplane/helm-charts/releases/download/plane-ce-1.9.4/plane-ce-1.9.4.tgz
+    version: 1.9.4
+  - annotations:
+      artifacthub.io/license: AGPL-3.0
+    apiVersion: v2
+    appVersion: 1.5.1
     created: "2026-11-25T13:21:05.105843506Z"
     description: Meet Plane. An open-source software development tool to manage issues,
       sprints, and product roadmaps with peace of mind.
@@ -767,6 +784,21 @@ entries:
     - https://github.com/makeplane/helm-charts/releases/download/plane-ce-1.0.13/plane-ce-1.0.13.tgz
     version: 1.0.13
   plane-enterprise:
+  - apiVersion: v2
+    appVersion: 4.2.0
+    created: "2026-12-17T08:21:06.028265545Z"
+    description: Meet Plane. An Enterprise software development tool to manage issues,
+      sprints, and product roadmaps with peace of mind.
+    digest: 3fa256b7fd4ba6a4d91de34e8db1e06fec3c9f6301132c20db124c031aff5af7
+    home: https://plane.so/
+    icon: https://plane.so/favicon/favicon-32x32.png
+    name: plane-enterprise
+    sources:
+    - https://github.com/makeplane/plane-ee
+    type: application
+    urls:
+    - https://github.com/makeplane/helm-charts/releases/download/plane-enterprise-4.0.2/plane-enterprise-4.0.2.tgz
+    version: 4.0.2
   - apiVersion: v2
     appVersion: 4.2.0
     created: "2026-12-15T08:41:02.109656276Z"
@@ -2894,6 +2926,25 @@ entries:
   plane-mcp-server:
   - apiVersion: v2
     appVersion: v4.2.0
+    created: "2026-12-17T08:21:06.296076084Z"
+    dependencies:
+    - condition: services.valkey.local_setup
+      name: valkey
+      repository: https://valkey.io/valkey-helm/
+      version: ~0.11.0
+    description: plane-mcp-server Setup
+    digest: bd1f37f447e62480dc6eb0c98f2a20e12534a94691c60b51e375008becfb7124
+    home: https://plane.so
+    icon: https://plane.so/favicon/favicon-32x32.png
+    name: plane-mcp-server
+    sources:
+    - https://github.com/makeplane/plane-mcp-server
+    type: application
+    urls:
+    - https://github.com/makeplane/helm-charts/releases/download/plane-mcp-server-1.2.1/plane-mcp-server-1.2.1.tgz
+    version: 1.2.1
+  - apiVersion: v2
+    appVersion: v4.2.0
     created: "2026-12-15T08:41:02.341862004Z"
     dependencies:
     - condition: services.valkey.local_setup
@@ -2968,4 +3019,4 @@ entries:
     urls:
     - https://github.com/makeplane/helm-charts/releases/download/plane-mcp-server-1.0.0/plane-mcp-server-1.0.0.tgz
     version: 1.0.0
-generated: "2026-12-15T08:41:02.342441196Z"
+generated: "2026-12-17T08:21:06.296470527Z"
