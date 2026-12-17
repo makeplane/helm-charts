@@ -1048,7 +1048,7 @@ questions:
   - variable: services.mcp_server.image
     label: "Docker Image"
     type: string
-    default: "makeplane/plane-mcp-server:v0.3.7"
+    default: "makeplane/plane-mcp-server:v4.2.0"
   - variable: services.mcp_server.replicas
     label: "Default Replica Count"
     type: int
@@ -1621,7 +1621,7 @@ questions:
   - variable: services.redis.image
     label: "Docker Image"
     type: string
-    default: "valkey/valkey:7.2.11-alpine"
+    default: "valkey/valkey:8.1.13-alpine"
     show_if: "services.redis.local_setup=true"
   - variable: services.redis.pullPolicy
     label: "Redis Pull Policy"

@@ -272,7 +272,7 @@ fips:
 services:
   redis:
     local_setup: true
-    image: valkey/valkey:7.2.11-alpine
+    image: valkey/valkey:8.1.13-alpine
     servicePort: 6379
     volumeSize: 500Mi
     pullPolicy: IfNotPresent
@@ -973,7 +973,7 @@ services:
     cpuLimit: 500m
     memoryRequest: 150Mi
     cpuRequest: 100m
-    image: makeplane/plane-mcp-server:v0.3.7
+    image: makeplane/plane-mcp-server:v4.2.0
     pullPolicy: Always
     assign_cluster_ip: false
     path_prefix: '/mcp'
