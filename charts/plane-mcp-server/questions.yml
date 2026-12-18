@@ -91,7 +91,7 @@ questions:
   - variable: valkey.image.tag
     label: "Image Tag"
     type: string
-    default: "9.1.1"
+    default: "9.1.5"
     show_if: "services.valkey.local_setup=true"
   - variable: valkey.dataStorage.enabled
     label: "Enable Persistent Storage"

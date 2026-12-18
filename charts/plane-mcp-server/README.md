@@ -76,7 +76,7 @@ Plane MCP Server uses [Valkey](https://valkey.io) (via the upstream [valkey-helm
 | services.valkey.remote_ssl                     |         false          |          | Enable TLS for the external Valkey/Redis connection. Rendered as a `rediss://` `REDIS_URL`; requires image `v0.3.2`+ |
 | valkey.nameOverride                   |                        |          | Override the Valkey service name. Defaults to `<release>-valkey`                                     |
 | valkey.image.repository               |     valkey/valkey      |          | Valkey Docker image repository                                                                        |
-| valkey.image.tag                      |         9.1.1          |          | Valkey Docker image tag                                                                               |
+| valkey.image.tag                      |         9.1.5          |          | Valkey Docker image tag                                                                               |
 | valkey.dataStorage.enabled            |         true           |          | Enable persistent storage for Valkey data                                                             |
 | valkey.dataStorage.className          |                        |          | Kubernetes storage class for the Valkey persistent volume                                             |
 | valkey.dataStorage.requestedSize      |         500Mi          |          | Persistent volume size. Unit must be in Mi or Gi                                                      |

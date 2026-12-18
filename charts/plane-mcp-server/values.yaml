@@ -63,7 +63,7 @@ valkey:
   nodeSelector: {}
   image:
     repository: valkey/valkey
-    tag: '9.1.1'
+    tag: '9.1.5'
   replica:
     enabled: false  # standalone mode
   auth:
