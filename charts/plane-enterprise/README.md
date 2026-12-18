@@ -690,7 +690,7 @@ Until you run this the broker is fully supported on 4.2 and Plane works normally
      - `ingress.enabled: <true | false>`
      - `ingress.controller: <traefik | openshift | nginx — required unless ingressClass is exactly nginx/openshift/traefik*>`
      - `ingress.ingressClass: <traefik or any other ingress class configured in your cluster>`
-     - `env.storageClass: <default storage class configured in your cluster>`
+     - `env.storageClass: <a storage class in your cluster, or empty for the cluster's default>`
 
        > See `Available customizations` for more details.
 
@@ -1935,7 +1935,7 @@ If you use `external_secrets.app_keys_existingSecret`, add `RUNNER_HMAC_SECRET_K
 
 | Setting          |                      Default                       | Required | Description                                                                                                                                                                      |
 | ---------------- | :------------------------------------------------: | :------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| env.storageClass |         &lt;k8s-default-storage-class&gt;          |          | Creating the persitant volumes for the stateful deployments needs the `storageClass` name. Set the correct value as per your kubernetes cluster configuration.                   |
+| env.storageClass |         &lt;k8s-default-storage-class&gt;          |          | StorageClass for the volumes of the bundled PostgreSQL, Redis, RabbitMQ, MinIO and OpenSearch. Leave it empty to use the cluster's default StorageClass. Set it before the first install: Kubernetes doesn't allow changing it on an existing StatefulSet.                   |
 | env.secret_key   | 60gp0byfz2dvffa45cxl20p1scy9xbpf6d8c5y0geejgkyp1b5 |   Yes    | This must a random string which is used for hashing/encrypting the sensitive data within the application. Once set, changing this might impact the already hashed/encrypted data |
 | env.cors_allowed_origins | '' | | Extra origins allowed to call the API (CORS). |
 | env.export_download_base_url | '' | | Base URL for PDF/DOCX export download links. Defaults to `license.licenseDomain` with the protocol from the SSL settings. |
