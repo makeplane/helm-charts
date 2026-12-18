@@ -39,7 +39,8 @@ spec:
         app.name: {{ .Release.Namespace }}-{{ .Release.Name }}-web
         {{- include "plane.commonLabels" $ | nindent 8 }}
         {{- include "plane.serviceAccountPodLabels" . }}
-      {{- with include "plane-ce.rolloutAnnotations" (dict "ctx" $ "tag" $.Values.planeVersion "configs" (list)) }}
+      {{- $image := include "plane.image" (dict "image" .Values.web.image "default" "artifacts.plane.so/makeplane/plane-frontend" "root" $) }}
+      {{- with include "plane-ce.rolloutAnnotations" (dict "ctx" $ "image" $image "configs" (list)) }}
       annotations:
         {{- . | nindent 8 }}
       {{- end }}
@@ -47,7 +48,7 @@ spec:
       containers:
       - name: {{ .Release.Name }}-web
         imagePullPolicy: {{ .Values.web.pullPolicy | default "Always" }}
-        image: {{ .Values.web.image | default "artifacts.plane.so/makeplane/plane-frontend" }}:{{ .Values.planeVersion }}
+        image: {{ $image }}
         stdin: true
         tty: true
         resources:

@@ -40,7 +40,7 @@ spec:
         {{- include "plane.serviceAccountPodLabels" . }}
     spec:
       containers:
-      - image: {{ .Values.postgres.image }}
+      - image: {{ include "plane.imageRef" (dict "image" .Values.postgres.image "key" "postgres.image" "root" $) }}
         imagePullPolicy: {{ .Values.postgres.pullPolicy | default "IfNotPresent" }}
         name: {{ .Release.Name }}-pgdb
         stdin: true

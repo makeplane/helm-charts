@@ -17,6 +17,13 @@ questions:
     label: "Password/Token"
     type: password
 
+- variable: global.imageRegistry
+  label: Image Registry Mirror
+  description: "Pull every Docker Hub image from this registry instead, e.g. harbor.example.com/dockerhub. Leave empty to pull from Docker Hub."
+  type: string
+  default: ""
+  group: "Docker Registry"
+
 - variable: planeVersion
   label: Plane Version (Docker Image Tag)
   type: string
