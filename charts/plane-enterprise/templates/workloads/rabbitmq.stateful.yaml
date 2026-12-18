@@ -88,7 +88,9 @@ spec:
       resources:
         requests:
           storage: {{ .Values.services.rabbitmq.volumeSize | default "100Mi" | quote }}
-      storageClassName: {{ .Values.env.storageClass }}
+      {{- with include "plane.storageClassName" (dict "root" $ "name" (printf "%s-rabbitmq-wl" .Release.Name)) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       volumeMode: Filesystem
       
 {{- end }}
