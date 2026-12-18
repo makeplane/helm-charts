@@ -34,7 +34,7 @@ questions:
 - variable: planeVersion
   label: Plane Version (Docker Image Tag)
   type: string
-  default: v4.2.0
+  default: v4.2.1
   required: true
   group: "Docker Registry"
   subquestions:
