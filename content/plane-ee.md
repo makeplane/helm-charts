@@ -482,7 +482,8 @@ Each chart version installs the Plane version in its row by default (`planeVersi
 <!-- plane-compat:start -->
 | Plane version | plane-enterprise chart | Plane released |
 |---|---|---|
-| v4.2.0 | 4.0.0 and later | 2026-12-14 |
+| v4.2.1 | 4.0.3 and later | 2026-12-17 |
+| v4.2.0 | 4.0.0 – 4.0.2 | 2026-12-14 |
 | v4.1.4 | 3.13.14 – 3.15.1 | 2026-12-07 |
 | v4.1.3 | 3.13.10 – 3.13.12 | 2026-12-02 |
 | v4.1.2 | 3.13.8 – 3.13.9 | 2026-11-24 |
@@ -628,7 +629,7 @@ Until you run this the broker is fully supported on 4.2 and Plane works normally
    Copy the format of constants below, paste it on Terminal to start setting environment variables, set values for each variable, and hit ENTER or RETURN.
 
    ```bash
-   PLANE_VERSION=v4.2.0 # or the last released version
+   PLANE_VERSION=v4.2.1 # or the last released version
    DOMAIN_NAME=<subdomain.domain.tld or domain.tld>
    ```
 
@@ -684,7 +685,7 @@ Until you run this the broker is fully supported on 4.2 and Plane works normally
 
      Make sure you set the minimum required values as below.
 
-     - `planeVersion: v4.2.0 <or the last released version>`
+     - `planeVersion: v4.2.1 <or the last released version>`
      - `license.licenseDomain: <The domain you have specified to host Plane>`
      - `ingress.enabled: <true | false>`
      - `ingress.controller: <traefik | openshift | nginx — required unless ingressClass is exactly nginx/openshift/traefik*>`
@@ -711,7 +712,7 @@ Until you run this the broker is fully supported on 4.2 and Plane works normally
 
 | Setting               |      Default      | Required | Description                                                                                                                                                                          |
 | --------------------- | :---------------: | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| planeVersion          |      v4.2.0       |   Yes    | Specifies the version of Plane to be deployed. Copy this from prime.plane.so.                                                                                                        |
+| planeVersion          |      v4.2.1       |   Yes    | Specifies the version of Plane to be deployed. Copy this from prime.plane.so.                                                                                                        |
 | license.licenseDomain | plane.example.com |   Yes    | The fully-qualified domain name (FQDN) in the format `sudomain.domain.tld` or `domain.tld` that the license is bound to. It is also attached to your `ingress` host to access Plane. |
 | license.licenseServer | https://prime.plane.so | | License server the instance activates and syncs with. Keep the default for online installs. |
 
