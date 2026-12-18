@@ -1,4 +1,4 @@
-planeVersion: v4.2.0
+planeVersion: v4.2.1
 
 dockerRegistry:
   enabled: false
