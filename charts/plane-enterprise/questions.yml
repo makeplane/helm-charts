@@ -1681,7 +1681,7 @@ questions:
     show_if: "services.redis.local_setup=false"
   - variable: env.redis_username
     label: "Redis Username"
-    description: "ACL username for the data nodes, if any. Used in Sentinel mode and with the Redis credential mirror (external_secrets.redis). Ignored with the bundled Redis or a Remote Redis URL: put the username in the URL instead (redis://user:password@host:6379/0)."
+    description: "Sentinel mode only: ACL username for the data nodes, if any. Ignored with a single Redis; with a Remote Redis URL, put the username in the URL (redis://user:password@host:6379/0)."
     type: string
     default: ""
     show_if: "services.redis.local_setup=false"
@@ -1719,7 +1719,7 @@ questions:
     show_if: "services.redis.local_setup=false"
   - variable: env.redis_ssl_verify
     label: "Verify Redis TLS Certificates"
-    description: "Verify the Redis and Sentinel certificates against the system CA bundle. With a single Redis, this covers the api, workers, beat and migrator; the other services always verify. Off by default."
+    description: "Sentinel mode only: verify the data-node and sentinel certificates. Ignored with a single Redis. Off by default."
     type: boolean
     default: false
     show_if: "services.redis.local_setup=false"
@@ -2239,7 +2239,7 @@ questions:
   group: "Credential Mirrors"
 - variable: external_secrets.redis.usernameKey
   label: "Redis Username Key (optional)"
-  description: "Key holding the data nodes' ACL username, if the Secret carries one."
+  description: "Sentinel mode only: key holding the data nodes' ACL username, if the Secret carries one."
   type: string
   default: ""
   group: "Credential Mirrors"

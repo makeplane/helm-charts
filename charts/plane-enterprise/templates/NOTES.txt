@@ -239,25 +239,16 @@ See the "Keeping credentials out of values.yaml" section of the chart README.
 {{- end }}
 
 {{- /*
-Redis settings from INFRA-1336: Sentinel mode, and REDIS_SSL_VERIFY / REDIS_USERNAME with a
-single Redis. Set $redisMinVersion to the first Plane release whose images read them once it
-ships; until then the notes name the work instead. An image without Sentinel support finds
-REDIS_URL empty and has no Redis; one without the other two ignores them.
+Redis Sentinel mode from INFRA-1336. Set $redisMinVersion to the first Plane release whose
+images support it once it ships; until then the notes name the work instead. An image without
+Sentinel support finds REDIS_URL empty and has no Redis.
 */}}
 {{- $redisMinVersion := "" }}
 {{- $redisOld := and $redisMinVersion $parsable (semverCompare (printf "< %s" $redisMinVersion) $version) }}
 {{- $redisNeeds := ternary (printf "planeVersion v%s or later" $redisMinVersion) "a planeVersion that includes INFRA-1336 (Redis Sentinel support)" (ne $redisMinVersion "") }}
 {{- $redisSecret := .Values.external_secrets.redis }}
 {{- $redisVerify := eq (include "plane.truthyFlag" (.Values.env.redis_ssl_verify | default false)) "1" }}
-{{- $redisUser := and $redisSecret.secretName (or $redisSecret.usernameKey .Values.env.redis_username) }}
-{{- /* The MCP server has its own releases and no Sentinel mode. Set $mcpUsernameMinVersion to
-       the first one that reads REDIS_USERNAME once it ships; unset, or a tag that isn't semver,
-       gets the note. */}}
-{{- $mcpUsernameMinVersion := "" }}
-{{- $mcpImage := include "plane.imageRef" (dict "image" .Values.services.mcp_server.image "default" "makeplane/plane-mcp-server:v0.3.7" "key" "services.mcp_server.image" "root" $) }}
-{{- $mcpVersion := regexFind ":v?[0-9]+\\.[0-9]+\\.[0-9]+$" (splitList "@" $mcpImage | first) | trimPrefix ":" | trimPrefix "v" }}
-{{- $mcpUsernameNote := and .Values.services.mcp_server.enabled (not (include "plane.mcpOwnRedis" .)) (or (not $mcpUsernameMinVersion) (not $mcpVersion) (semverCompare (printf "< %s" $mcpUsernameMinVersion) $mcpVersion)) }}
-{{- $mcpUsernameNeeds := ternary (printf "makeplane/plane-mcp-server v%s or later" $mcpUsernameMinVersion) "a plane-mcp-server release with Redis username support" (ne $mcpUsernameMinVersion "") }}
+{{- $redisUser := or $redisSecret.usernameKey .Values.env.redis_username }}
 {{- if include "plane.redisSentinel" . }}
 {{- if $redisOld }}
 
@@ -282,14 +273,8 @@ Redis Sentinel mode: services follow master "{{ .Values.env.redis_sentinel_maste
     file of EVERY data node. Otherwise silo can miss delayed work after a failover.
 {{- else if or $redisVerify $redisUser }}
 
-{{ if $redisOld }}WARNING{{ else }}Note{{ end }}: {{ if $redisVerify }}env.redis_ssl_verify{{ end }}{{ if and $redisVerify $redisUser }} and {{ end }}{{ if $redisUser }}the Redis ACL username{{ end }} {{ if and $redisVerify $redisUser }}need{{ else }}needs{{ end }} {{ $redisNeeds }}.
-  {{- if $redisOld }} This release runs {{ .Values.planeVersion }}.{{ end }}
-  Older images ignore {{ if and $redisVerify $redisUser }}them{{ else }}it{{ end }}: {{ if $redisVerify }}the api doesn't check Redis certificates{{ end }}{{ if and $redisVerify $redisUser }}, and {{ end }}{{ if $redisUser }}Plane logs in to Redis as the default user{{ end }}.
-{{- if and $redisUser $mcpUsernameNote }}
-  The MCP server needs {{ $mcpUsernameNeeds }} too.
-  Images without it log in as the default user, fail the startup PING on an ACL-only Redis,
-  and restart. services.mcp_server.image is {{ $mcpImage }}.
-{{- end }}
+Note: {{ if $redisVerify }}env.redis_ssl_verify{{ end }}{{ if and $redisVerify $redisUser }} and {{ end }}{{ if $redisUser }}the Redis ACL username{{ end }} {{ if and $redisVerify $redisUser }}take{{ else }}takes{{ end }} effect in Redis Sentinel mode only,
+  so this release ignores {{ if and $redisVerify $redisUser }}them{{ else }}it{{ end }}.{{ if $redisUser }} With env.remote_redis_url, put the username in the URL.{{ end }}
 {{- end }}
 
 {{- /* Chart 3.13.13 moved Plane AI's Celery broker from Redis to RabbitMQ. Shown on upgrades

@@ -1400,10 +1400,10 @@ Values can be booleans or strings (questions.yml and --set-string pass strings).
 {{- end -}}
 
 {{/*
-Redis settings beyond plane.redisCredsEnv: the Sentinel connection, and the ACL
-usernames for the data nodes and the sentinels, and REDIS_SSL_VERIFY. Renders
-nothing unless Sentinel mode is on, a username is configured or env.redis_ssl_verify
-is on, so other non-Sentinel releases render as before.
+Redis settings beyond plane.redisCredsEnv, in Sentinel mode only: the Sentinel
+connection, the ACL usernames for the data nodes and the sentinels, and
+REDIS_SSL_VERIFY. Plane's services read these only in Sentinel mode, so other
+releases render as before.
 
 Kept out of plane.redisCredsEnv on purpose: Plane AI includes that helper and isn't
 part of Sentinel mode, so its env doesn't change.
@@ -1464,19 +1464,12 @@ Caller must indent to the correct depth (env list items).
 {{- if and $redis.secretName $redis.sentinelPasswordKey }}
 {{- include "plane.secretKeyEnv" (dict "name" "REDIS_SENTINEL_PASSWORD" "secret" $redis.secretName "key" $redis.sentinelPasswordKey) }}
 {{- end }}
-{{- else if eq (include "plane.truthyFlag" ($env.redis_ssl_verify | default false)) "1" }}
-{{- /* Outside Sentinel mode the api, workers, beat and migrator check certificates only
-       with this set. Rendered only when on, so other releases render as before. */}}
-- name: REDIS_SSL_VERIFY
-  value: "1"
-{{- end }}
-{{- /* The data-node username also applies to the non-Sentinel discrete parts
-       (external_secrets.redis). Without either, REDIS_URL carries it. */}}
 {{- if and $redis.secretName $redis.usernameKey }}
 {{- include "plane.secretKeyEnv" (dict "name" "REDIS_USERNAME" "secret" $redis.secretName "key" $redis.usernameKey) }}
-{{- else if and $env.redis_username (or (include "plane.redisSentinel" .) $redis.secretName) }}
+{{- else if $env.redis_username }}
 - name: REDIS_USERNAME
   value: {{ $env.redis_username | quote }}
+{{- end }}
 {{- end }}
 {{- end -}}
 

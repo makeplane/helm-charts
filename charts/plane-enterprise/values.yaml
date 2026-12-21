@@ -1121,8 +1121,8 @@ external_secrets:
     passwordKey: password
     hostKey: ''
     portKey: ''
-    # Optional ACL username for the data nodes (REDIS_USERNAME). Takes precedence
-    # over env.redis_username.
+    # Sentinel mode only: ACL username for the data nodes (REDIS_USERNAME). Takes
+    # precedence over env.redis_username.
     usernameKey: ''
     # Sentinel mode only (env.redis_sentinels): auth to the sentinels themselves,
     # when they need it. Each takes precedence over env.redis_sentinel_username /
@@ -1326,14 +1326,13 @@ env:
   redis_sentinel_master: ''    # required in Sentinel mode
   redis_sentinel_username: ''
   redis_sentinel_password: ''  # plain value; ignored when external_secrets.redis.sentinelPasswordKey is used
-  redis_username: ''           # Sentinel mode or external_secrets.redis; a URL carries its own
+  redis_username: ''           # Sentinel mode only; with remote_redis_url, put it in the URL
   redis_password: ''           # plain value for Sentinel mode without external_secrets.redis
   redis_db: '0'
   redis_sentinel_ssl: ''       # '' = same as redis_ssl
-  # Verify the Redis/Sentinel TLS certificates against the container's system CA
-  # bundle. With a single Redis it covers the api, workers, beat and migrator; the
-  # other services always verify rediss://. For a private CA, list it in customCA:
-  # every Redis consumer installs it.
+  # Sentinel mode only: verify the data-node and sentinel TLS certificates. Ignored
+  # with a single Redis. For a private CA, list it in customCA: every Redis consumer
+  # installs it.
   redis_ssl_verify: false
 
   # POSTGRES DB VALUES
