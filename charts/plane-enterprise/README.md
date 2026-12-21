@@ -482,7 +482,8 @@ Each chart version installs the Plane version in its row by default (`planeVersi
 <!-- plane-compat:start -->
 | Plane version | plane-enterprise chart | Plane released |
 |---|---|---|
-| v4.2.0 | 4.0.0 and later | 2026-12-14 |
+| v4.2.1 | 4.0.3 and later | 2026-12-17 |
+| v4.2.0 | 4.0.0 – 4.0.2 | 2026-12-14 |
 | v4.1.4 | 3.13.14 – 3.15.1 | 2026-12-07 |
 | v4.1.3 | 3.13.10 – 3.13.12 | 2026-12-02 |
 | v4.1.2 | 3.13.8 – 3.13.9 | 2026-11-24 |
@@ -628,7 +629,7 @@ Until you run this the broker is fully supported on 4.2 and Plane works normally
    Copy the format of constants below, paste it on Terminal to start setting environment variables, set values for each variable, and hit ENTER or RETURN.
 
    ```bash
-   PLANE_VERSION=v4.2.0 # or the last released version
+   PLANE_VERSION=v4.2.1 # or the last released version
    DOMAIN_NAME=<subdomain.domain.tld or domain.tld>
    ```
 
@@ -684,12 +685,12 @@ Until you run this the broker is fully supported on 4.2 and Plane works normally
 
      Make sure you set the minimum required values as below.
 
-     - `planeVersion: v4.2.0 <or the last released version>`
+     - `planeVersion: v4.2.1 <or the last released version>`
      - `license.licenseDomain: <The domain you have specified to host Plane>`
      - `ingress.enabled: <true | false>`
      - `ingress.controller: <traefik | openshift | nginx — required unless ingressClass is exactly nginx/openshift/traefik*>`
      - `ingress.ingressClass: <traefik or any other ingress class configured in your cluster>`
-     - `env.storageClass: <default storage class configured in your cluster>`
+     - `env.storageClass: <a storage class in your cluster, or empty for the cluster's default>`
 
        > See `Available customizations` for more details.
 
@@ -711,7 +712,7 @@ Until you run this the broker is fully supported on 4.2 and Plane works normally
 
 | Setting               |      Default      | Required | Description                                                                                                                                                                          |
 | --------------------- | :---------------: | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| planeVersion          |      v4.2.0       |   Yes    | Specifies the version of Plane to be deployed. Copy this from prime.plane.so.                                                                                                        |
+| planeVersion          |      v4.2.1       |   Yes    | Specifies the version of Plane to be deployed. Copy this from prime.plane.so.                                                                                                        |
 | license.licenseDomain | plane.example.com |   Yes    | The fully-qualified domain name (FQDN) in the format `sudomain.domain.tld` or `domain.tld` that the license is bound to. It is also attached to your `ingress` host to access Plane. |
 | license.licenseServer | https://prime.plane.so | | License server the instance activates and syncs with. Keep the default for online installs. |
 
@@ -1000,7 +1001,7 @@ services:
 | Setting                          |           Default           | Required | Description                                                                                                                                                                                                                                                                                                                                                                      |
 | -------------------------------- | :-------------------------: | :------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | services.redis.local_setup       |            true             |          | Plane uses `valkey` to cache the session authentication and other static data. This database can be hosted within kubernetes as part of helm chart deployment or can be used as hosted service remotely (e.g. aws rds or similar services). Set this to `true` when you choose to setup stateful deployment of `redis`. Mark it as `false` when using a remotely hosted database |
-| services.redis.image             | valkey/valkey:7.2.11-alpine |          | Using this key, user must provide the docker image name to setup the stateful deployment of `redis`. (must be set when `services.redis.local_setup=true`)                                                                                                                                                                                                                        |
+| services.redis.image             | valkey/valkey:8.1.13-alpine |          | Using this key, user must provide the docker image name to setup the stateful deployment of `redis`. (must be set when `services.redis.local_setup=true`)                                                                                                                                                                                                                        |
 | services.redis.pullPolicy        |        IfNotPresent         |          | Using this key, user can set the pull policy for the stateful deployment of `redis`. (must be set when `services.redis.local_setup=true`)                                                                                                                                                                                                                                        |
 | services.redis.servicePort       |            6379             |          | This key sets the default port number to be used while setting up stateful deployment of `redis`.                                                                                                                                                                                                                                                                                |
 | services.redis.volumeSize        |            500Mi            |          | While setting up the stateful deployment, while creating the persistant volume, volume allocation size need to be provided. This key helps you set the volume allocation size. Unit of this value must be in Mi (megabyte) or Gi (gigabyte)                                                                                                                                      |
@@ -1949,7 +1950,7 @@ If you use `external_secrets.app_keys_existingSecret`, add `RUNNER_HMAC_SECRET_K
 
 | Setting          |                      Default                       | Required | Description                                                                                                                                                                      |
 | ---------------- | :------------------------------------------------: | :------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| env.storageClass |         &lt;k8s-default-storage-class&gt;          |          | Creating the persitant volumes for the stateful deployments needs the `storageClass` name. Set the correct value as per your kubernetes cluster configuration.                   |
+| env.storageClass |         &lt;k8s-default-storage-class&gt;          |          | StorageClass for the volumes of the bundled PostgreSQL, Redis, RabbitMQ, MinIO and OpenSearch. Leave it empty to use the cluster's default StorageClass. Set it before the first install: Kubernetes doesn't allow changing it on an existing StatefulSet.                   |
 | env.secret_key   | 60gp0byfz2dvffa45cxl20p1scy9xbpf6d8c5y0geejgkyp1b5 |   Yes    | This must a random string which is used for hashing/encrypting the sensitive data within the application. Once set, changing this might impact the already hashed/encrypted data |
 | env.cors_allowed_origins | '' | | Extra origins allowed to call the API (CORS). |
 | env.export_download_base_url | '' | | Base URL for PDF/DOCX export download links. Defaults to `license.licenseDomain` with the protocol from the SSL settings. |

@@ -915,6 +915,25 @@ and supply it in ONE of these ways:
 {{- end -}}
 
 {{/*
+storageClassName line for a bundled StatefulSet's volume claims. Empty env.storageClass omits it: the cluster default applies.
+An upgrade keeps an existing "" (charts before 4.1.0), because claim templates are immutable.
+Call with (dict "root" $ "name" <StatefulSet name>).
+*/}}
+{{- define "plane.storageClassName" -}}
+{{- $class := .root.Values.env.storageClass -}}
+{{- if $class -}}
+storageClassName: {{ $class | quote }}
+{{- else if .root.Release.IsUpgrade -}}
+{{- $sts := lookup "apps/v1" "StatefulSet" .root.Release.Namespace .name | default dict -}}
+{{- range (get (get $sts "spec" | default dict) "volumeClaimTemplates" | default list) -}}
+{{- if and (hasKey .spec "storageClassName") (not .spec.storageClassName) -}}
+storageClassName: ""
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 Root password of the bundled MinIO, rendered into <release>-doc-store-secrets as
 MINIO_ROOT_PASSWORD and as the app's AWS_SECRET_ACCESS_KEY. Resolved once per render:
 the Secret, the MinIO pod's checksum/doc-store and every workload's checksum/config
