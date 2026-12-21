@@ -1085,6 +1085,16 @@ questions:
     label: "Plane Internal Base URL (leave empty to use in-cluster API)"
     type: string
     default: ""
+  - variable: services.mcp_server.redis_url
+    label: "MCP Redis URL (required in Sentinel mode)"
+    description: "The MCP server's own Redis for its OAuth tokens, e.g. redis://host:6379/1 (rediss:// for TLS). Required in Sentinel mode, which the MCP server doesn't use. Empty outside Sentinel mode keeps the shared Redis."
+    type: string
+    default: ""
+  - variable: services.mcp_server.redis_password
+    label: "MCP Redis Password"
+    description: "Password for the MCP Redis URL when the URL has none."
+    type: password
+    default: ""
   - variable: services.mcp_server.plane_oauth.client_id
     label: "Plane OAuth Client ID (required, the MCP server does not start without it)"
     type: string
@@ -1651,6 +1661,68 @@ questions:
     type: string
     default: "redis://"
     show_if: "services.redis.local_setup=false"
+  - variable: env.redis_ssl
+    label: "Redis TLS"
+    description: "Connect to the Redis data nodes over TLS. Used with the credential mirror and in Sentinel mode."
+    type: boolean
+    default: false
+    show_if: "services.redis.local_setup=false"
+  - variable: env.redis_sentinels
+    label: "Redis Sentinels (bring your own)"
+    description: "Comma-separated host:port list of your sentinels, e.g. s1:26379,s2:26379,s3:26379, with no credentials or URLs. Setting it turns on Sentinel mode; leave the Remote Redis URL empty. While upgrading from a version without silo's durable schedule, or if Redis refuses EVAL, every data node needs notify-keyspace-events with E and x."
+    type: string
+    default: ""
+    show_if: "services.redis.local_setup=false"
+  - variable: env.redis_sentinel_master
+    label: "Sentinel Master Name"
+    description: "Required in Sentinel mode: the master (service) name the sentinels monitor."
+    type: string
+    default: ""
+    show_if: "services.redis.local_setup=false"
+  - variable: env.redis_username
+    label: "Redis Username"
+    description: "Sentinel mode only: ACL username for the data nodes, if any. Ignored with a single Redis; with a Remote Redis URL, put the username in the URL (redis://user:password@host:6379/0)."
+    type: string
+    default: ""
+    show_if: "services.redis.local_setup=false"
+  - variable: env.redis_password
+    label: "Redis Password"
+    description: "Sentinel mode only, and only without external_secrets.redis. Prefer the credential mirror."
+    type: password
+    default: ""
+    show_if: "services.redis.local_setup=false"
+  - variable: env.redis_sentinel_username
+    label: "Sentinel Username"
+    type: string
+    default: ""
+    show_if: "services.redis.local_setup=false"
+  - variable: env.redis_sentinel_password
+    label: "Sentinel Password"
+    description: "Ignored when external_secrets.redis.sentinelPasswordKey is set."
+    type: password
+    default: ""
+    show_if: "services.redis.local_setup=false"
+  - variable: env.redis_db
+    label: "Redis DB Index"
+    type: string
+    default: "0"
+    show_if: "services.redis.local_setup=false"
+  - variable: env.redis_sentinel_ssl
+    label: "Sentinel TLS"
+    description: "TLS to the sentinels. Empty = same as Redis TLS."
+    type: enum
+    options:
+    - ""
+    - "true"
+    - "false"
+    default: ""
+    show_if: "services.redis.local_setup=false"
+  - variable: env.redis_ssl_verify
+    label: "Verify Redis TLS Certificates"
+    description: "Sentinel mode only: verify the data-node and sentinel certificates. Ignored with a single Redis. Off by default."
+    type: boolean
+    default: false
+    show_if: "services.redis.local_setup=false"
 
 - variable: services.postgres.local_setup
   label: "Install Postgres"
@@ -2165,6 +2237,34 @@ questions:
   type: string
   default: ""
   group: "Credential Mirrors"
+- variable: external_secrets.redis.usernameKey
+  label: "Redis Username Key (optional)"
+  description: "Sentinel mode only: key holding the data nodes' ACL username, if the Secret carries one."
+  type: string
+  default: ""
+  group: "Credential Mirrors"
+  show_if: "external_secrets.redis.secretName!="
+- variable: external_secrets.redis.sentinelUsernameKey
+  label: "Sentinel Username Key (optional)"
+  description: "Sentinel mode only: key holding the sentinels' username."
+  type: string
+  default: ""
+  group: "Credential Mirrors"
+  show_if: "external_secrets.redis.secretName!="
+- variable: external_secrets.redis.sentinelPasswordKey
+  label: "Sentinel Password Key (optional)"
+  description: "Sentinel mode only: key holding the sentinels' password."
+  type: string
+  default: ""
+  group: "Credential Mirrors"
+  show_if: "external_secrets.redis.secretName!="
+- variable: external_secrets.redis.mcpPasswordKey
+  label: "MCP Redis Password Key (optional)"
+  description: "Key holding the password for the MCP server's own Redis (services.mcp_server.redis_url)."
+  type: string
+  default: ""
+  group: "Credential Mirrors"
+  show_if: "external_secrets.redis.secretName!="
 - variable: external_secrets.storage.secretName
   label: "Object Storage Credential Secret"
   description: "Leave empty and annotate the ServiceAccount instead — a pod identity beats a stored access key. Only the key names you fill in below are emitted."

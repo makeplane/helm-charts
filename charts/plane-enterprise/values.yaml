@@ -979,6 +979,14 @@ services:
     path_prefix: '/mcp'
     plane_base_url: ''
     plane_internal_base_url: ''
+    # Redis for the MCP server's OAuth tokens, used instead of the shared Redis settings
+    # (redis://host:6379/1; rediss:// for TLS). Required in Sentinel mode, which the MCP
+    # server doesn't use. Empty outside Sentinel mode keeps the shared Redis, as before.
+    # With external_secrets.mcp_server_env_existingSecret, put REDIS_URL in that Secret instead.
+    redis_url: ''
+    # Password for redis_url when the URL has none. Prefer
+    # external_secrets.redis.mcpPasswordKey.
+    redis_password: ''
     # The MCP server's HTTP transport authenticates MCP clients through a Plane OAuth
     # application and refuses to start without one, so client_id and client_secret
     # are required whenever this service is enabled (or ship them through
@@ -1113,6 +1121,17 @@ external_secrets:
     passwordKey: password
     hostKey: ''
     portKey: ''
+    # Sentinel mode only: ACL username for the data nodes (REDIS_USERNAME). Takes
+    # precedence over env.redis_username.
+    usernameKey: ''
+    # Sentinel mode only (env.redis_sentinels): auth to the sentinels themselves,
+    # when they need it. Each takes precedence over env.redis_sentinel_username /
+    # redis_sentinel_password.
+    sentinelUsernameKey: ''
+    sentinelPasswordKey: ''
+    # Optional: key holding the password for services.mcp_server.redis_url, the MCP
+    # server's own Redis. Takes precedence over services.mcp_server.redis_password.
+    mcpPasswordKey: ''
 
   storage:
     # Object-storage credentials.
@@ -1287,7 +1306,34 @@ env:
   # Secret). Ignored when services.redis.local_setup is true.
   redis_host: ''
   redis_port: '6379'
-  redis_ssl: false
+  redis_ssl: false             # TLS to the data nodes; also used in Sentinel mode
+
+  # Redis Sentinel run by you (bring your own; the chart never deploys Sentinel).
+  # A non-empty redis_sentinels turns Sentinel mode on for api, workers, beat,
+  # consumers, migrator, live and silo: they ask the sentinels for the current
+  # primary and follow it across failovers. Plane AI isn't part of it, and the MCP
+  # server needs services.mcp_server.redis_url (the render fails without it).
+  # Requires services.redis.local_setup: false (the chart default is true) and
+  # env.remote_redis_url left empty; the render fails otherwise. REDIS_URL is
+  # rendered empty in this mode.
+  # While upgrading from a Plane version without silo's durable schedule, or if
+  # your Redis refuses EVAL, every data node needs notify-keyspace-events with E
+  # and x in its config file; otherwise silo can miss delayed work after a failover.
+  # The passwords below end up in the Helm release Secret and any values file you
+  # commit; prefer external_secrets.redis (passwordKey / sentinelPasswordKey).
+  redis_sentinels: ''          # "h1:26379,h2:26379,h3:26379"; non-empty = Sentinel mode
+                               # host:port only: an entry with '@' or '/' fails the render
+  redis_sentinel_master: ''    # required in Sentinel mode
+  redis_sentinel_username: ''
+  redis_sentinel_password: ''  # plain value; ignored when external_secrets.redis.sentinelPasswordKey is used
+  redis_username: ''           # Sentinel mode only; with remote_redis_url, put it in the URL
+  redis_password: ''           # plain value for Sentinel mode without external_secrets.redis
+  redis_db: '0'
+  redis_sentinel_ssl: ''       # '' = same as redis_ssl
+  # Sentinel mode only: verify the data-node and sentinel TLS certificates. Ignored
+  # with a single Redis. For a private CA, list it in customCA: every Redis consumer
+  # installs it.
+  redis_ssl_verify: false
 
   # POSTGRES DB VALUES
   pgdb_username: plane

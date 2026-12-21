@@ -75,6 +75,56 @@ This message only appears when the budget was asked for on this specific service
 {{- end }}
 
 {{- /*
+Redis Sentinel (bring your own). Sentinel always means an external Redis: the chart's
+local_setup is a single Valkey node with no sentinels, and a remote URL would pin every
+service to one node, which is what Sentinel mode exists to avoid.
+*/ -}}
+{{- if include "plane.redisSentinel" . }}
+{{- /* NOTES and eight workloads' plain env print the host list as typed. The message names
+       neither the value nor its parts, so a pasted password stays out of the output. */}}
+{{- $sentinels := toString .Values.env.redis_sentinels }}
+{{- if or (contains "@" $sentinels) (contains "/" $sentinels) }}
+{{- fail "env.redis_sentinels must list host:port entries only. An entry contains '@' or '/', which looks like a URL with credentials, and this value is rendered in plain text. Put the sentinel credentials in env.redis_sentinel_username / redis_sentinel_password or external_secrets.redis, and the data-node password in env.redis_password or external_secrets.redis." }}
+{{- end }}
+{{- if .Values.services.redis.local_setup }}
+{{- fail "env.redis_sentinels is set (Redis Sentinel mode) while services.redis.local_setup is true. Sentinel mode connects to a Redis you run; the chart never deploys Sentinel. local_setup defaults to true, so set services.redis.local_setup: false explicitly, or clear env.redis_sentinels to keep the bundled Redis." }}
+{{- end }}
+{{- if not (trim (.Values.env.redis_sentinel_master | default "" | toString)) }}
+{{- fail "env.redis_sentinels is set (Redis Sentinel mode) but env.redis_sentinel_master is empty. Set it to the master (service) name your sentinels monitor, e.g. 'mymaster' from `sentinel monitor mymaster ...`." }}
+{{- end }}
+{{- /* A bare scheme is questions.yml's placeholder for the URL field, not a URL. */}}
+{{- $remoteUrl := trim (.Values.env.remote_redis_url | default "" | toString) }}
+{{- if and $remoteUrl (not (has $remoteUrl (list "redis://" "rediss://"))) }}
+{{- fail "env.redis_sentinels is set (Redis Sentinel mode) together with env.remote_redis_url. Choose one: clear env.remote_redis_url to use Sentinel (put the data-node password in env.redis_password or external_secrets.redis), or clear env.redis_sentinels to keep the single URL." }}
+{{- end }}
+{{- /* The MCP server doesn't use Sentinel; without a Redis of its own it would keep OAuth
+       tokens in memory, or fail to start with a password. */}}
+{{- if and .Values.services.mcp_server.enabled (not (trim (.Values.services.mcp_server.redis_url | default "" | toString))) (empty .Values.external_secrets.mcp_server_env_existingSecret) }}
+{{- fail "env.redis_sentinels is set (Redis Sentinel mode) and the MCP server is enabled, but services.mcp_server.redis_url is empty. The MCP server doesn't use Sentinel, so it needs a Redis URL of its own for its OAuth tokens, e.g. redis://host:6379/1 (a database other than env.redis_db). Set services.mcp_server.redis_url, or put REDIS_URL in external_secrets.mcp_server_env_existingSecret." }}
+{{- end }}
+{{- end }}
+
+{{- /* With an existing MCP Secret the chart renders no MCP Secret, so these values would be
+       dropped. Messages name the keys only, never their values. */}}
+{{- if .Values.services.mcp_server.enabled }}
+{{- $mcpSet := list }}
+{{- if trim (.Values.services.mcp_server.redis_url | default "" | toString) }}{{- $mcpSet = append $mcpSet "services.mcp_server.redis_url" }}{{- end }}
+{{- if .Values.services.mcp_server.redis_password }}{{- $mcpSet = append $mcpSet "services.mcp_server.redis_password" }}{{- end }}
+{{- if .Values.external_secrets.redis.mcpPasswordKey }}{{- $mcpSet = append $mcpSet "external_secrets.redis.mcpPasswordKey" }}{{- end }}
+{{- if and $mcpSet (not (empty .Values.external_secrets.mcp_server_env_existingSecret)) }}
+{{- fail (printf "external_secrets.mcp_server_env_existingSecret is set together with %s. The chart renders no MCP Secret then, so the MCP server's Redis settings must come from the existing Secret only: put REDIS_URL (and REDIS_PASSWORD if needed) there and clear %s." (join ", " $mcpSet) (join ", " $mcpSet)) }}
+{{- end }}
+{{- if and .Values.external_secrets.redis.mcpPasswordKey (not .Values.external_secrets.redis.secretName) }}
+{{- fail "external_secrets.redis.mcpPasswordKey is set but external_secrets.redis.secretName is empty. The key is read from that Secret: set external_secrets.redis.secretName, or use services.mcp_server.redis_password, or clear external_secrets.redis.mcpPasswordKey." }}
+{{- end }}
+{{- end }}
+
+{{- /* The MCP Redis password goes with services.mcp_server.redis_url only. */}}
+{{- if and .Values.services.mcp_server.enabled (not (include "plane.mcpOwnRedis" .)) (or .Values.services.mcp_server.redis_password (and .Values.external_secrets.redis.secretName .Values.external_secrets.redis.mcpPasswordKey)) }}
+{{- fail "services.mcp_server.redis_password or external_secrets.redis.mcpPasswordKey is set but services.mcp_server.redis_url is empty. The password is for that URL: set services.mcp_server.redis_url, or clear the password." }}
+{{- end }}
+
+{{- /*
 The offline docs are built to be served at "/", so they need a host of their own; without one
 the pod runs but nothing routes to it.
 */ -}}

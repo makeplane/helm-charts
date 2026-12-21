@@ -238,6 +238,45 @@ See the "Keeping credentials out of values.yaml" section of the chart README.
 ────────────────────────────────────────────────────────────────────────────────
 {{- end }}
 
+{{- /*
+Redis Sentinel mode from INFRA-1336. Set $redisMinVersion to the first Plane release whose
+images support it once it ships; until then the notes name the work instead. An image without
+Sentinel support finds REDIS_URL empty and has no Redis.
+*/}}
+{{- $redisMinVersion := "" }}
+{{- $redisOld := and $redisMinVersion $parsable (semverCompare (printf "< %s" $redisMinVersion) $version) }}
+{{- $redisNeeds := ternary (printf "planeVersion v%s or later" $redisMinVersion) "a planeVersion that includes INFRA-1336 (Redis Sentinel support)" (ne $redisMinVersion "") }}
+{{- $redisSecret := .Values.external_secrets.redis }}
+{{- $redisVerify := eq (include "plane.truthyFlag" (.Values.env.redis_ssl_verify | default false)) "1" }}
+{{- $redisUser := or $redisSecret.usernameKey .Values.env.redis_username }}
+{{- if include "plane.redisSentinel" . }}
+{{- if $redisOld }}
+
+WARNING: Redis Sentinel mode needs planeVersion v{{ $redisMinVersion }} or later; this release
+runs {{ .Values.planeVersion }}. Older images ignore REDIS_SENTINELS and, with REDIS_URL left
+empty, start without Redis.
+{{- end }}
+
+Redis Sentinel mode: services follow master "{{ .Values.env.redis_sentinel_master }}" via {{ .Values.env.redis_sentinels }}.
+  - Needs {{ $redisNeeds }}.
+{{- if .Values.services.mcp_server.enabled }}
+  - The MCP server doesn't use Sentinel: it keeps OAuth tokens in its own Redis,
+{{- if empty .Values.external_secrets.mcp_server_env_existingSecret }}
+    services.mcp_server.redis_url, and gets none of the shared Redis settings.
+{{- else }}
+    the REDIS_URL in external_secrets.mcp_server_env_existingSecret, and gets none
+    of the shared Redis settings.
+{{- end }}
+{{- end }}
+  - While upgrading from a Plane version without silo's durable schedule, or if your
+    Redis refuses EVAL, set notify-keyspace-events to include E and x in the config
+    file of EVERY data node. Otherwise silo can miss delayed work after a failover.
+{{- else if or $redisVerify $redisUser }}
+
+Note: {{ if $redisVerify }}env.redis_ssl_verify{{ end }}{{ if and $redisVerify $redisUser }} and {{ end }}{{ if $redisUser }}the Redis ACL username{{ end }} {{ if and $redisVerify $redisUser }}take{{ else }}takes{{ end }} effect in Redis Sentinel mode only,
+  so this release ignores {{ if and $redisVerify $redisUser }}them{{ else }}it{{ end }}.{{ if $redisUser }} With env.remote_redis_url, put the username in the URL.{{ end }}
+{{- end }}
+
 {{- /* Chart 3.13.13 moved Plane AI's Celery broker from Redis to RabbitMQ. Shown on upgrades
        only (a fresh install has nothing queued anywhere), and only where an earlier chart
        gave pi Redis with these values: the bundled Redis or env.remote_redis_url, or

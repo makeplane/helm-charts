@@ -64,6 +64,19 @@ spec:
         - name: http
           containerPort: 8211
           protocol: TCP
+        readinessProbe:
+          # The server has no health route, on any released image, so wait for the port. Without a probe
+          # the Service sends traffic before the server is listening, which returns 502.
+          tcpSocket:
+            port: http
+          periodSeconds: 2
+          timeoutSeconds: 2
+          failureThreshold: 30
+        lifecycle:
+          # Keep serving while the ingress stops routing to this pod; without it a restart returns 502s.
+          preStop:
+            exec:
+              command: ["sleep", "8"]
         resources:
           requests:
             memory: {{ .Values.services.mcp_server.memoryRequest | default "150Mi" | quote }}
@@ -78,15 +91,28 @@ spec:
           - secretRef:
               name: {{ if not (empty .Values.external_secrets.mcp_server_env_existingSecret) }}{{ .Values.external_secrets.mcp_server_env_existingSecret }}{{ else }}{{ .Release.Name }}-mcp-server-secrets{{ end }}
               optional: false
-        {{- if or .Values.extraEnv (include "plane.s3CAEnabled" .) (include "plane.redisCredsEnv" .) }}
+        {{- $redis := .Values.external_secrets.redis }}
+        {{- $ownRedis := include "plane.mcpOwnRedis" . }}
+        {{- $passwordRef := and $ownRedis $redis.secretName $redis.mcpPasswordKey }}
+        {{- if or .Values.extraEnv (include "plane.s3CAEnabled" .) $passwordRef (and (not $ownRedis) (or (include "plane.redisCredsEnv" .) (include "plane.redisClientEnv" .))) }}
         env:
           {{- with (include "plane.s3CAEnvVars" .) }}
 {{ . | indent 10 }}
           {{- end }}
+          {{- if $ownRedis }}
+          {{- /* Own Redis (services.mcp_server.redis_url): no shared host, password, username or
+                 Sentinel settings, which would pin it to one node or stop it at startup. */}}
+          {{- if $passwordRef }}
+          {{- include "plane.secretKeyEnv" (dict "name" "REDIS_PASSWORD" "secret" $redis.secretName "key" $redis.mcpPasswordKey) | trim | nindent 10 }}
+          {{- end }}
+          {{- else }}
           {{- with (include "plane.redisCredsEnv" .) }}
 {{ trim . | indent 10 }}
           {{- end }}
-          {{- if and (include "plane.externalRedis" .) .Values.env.redis_ssl }}
+          {{- with (include "plane.redisClientEnv" .) }}
+{{ trim . | indent 10 }}
+          {{- end }}
+          {{- if and (include "plane.externalRedis" .) (eq (include "plane.truthyFlag" (.Values.env.redis_ssl | default false)) "1") }}
           {{- /* TLS goes through a rediss:// URL, not REDIS_SSL: on the host/port path the
                  server applies REDIS_SSL to its startup PING only, and the token store itself
                  connects in plaintext, sending REDIS_PASSWORD in the clear. Composed from the
@@ -101,6 +127,7 @@ spec:
           {{- end }}
           - name: REDIS_URL
             value: "rediss://$(REDIS_HOST):$(REDIS_PORT)/"
+          {{- end }}
           {{- end }}
           {{- if .Values.extraEnv }}
           {{- toYaml .Values.extraEnv | nindent 10 }}
