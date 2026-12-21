@@ -155,7 +155,8 @@ The default value is `"traefik"`. If you previously relied on the implicit defau
 | `ingress.appHost`             | _(empty)_  | Required for both templates; no ingress is rendered without it.                                 |
 | `ingress.ingressClass`        | `traefik`  | Selects which template is active (see table above).                                             |
 | `ingress.traefik.*`           | see values | Traefik-only settings (middleware body limit). Ignored when using the standard `Ingress`.       |
-| `ingress.ingress_annotations` | `{}`       | Standard `Ingress` annotations. Ignored when `ingressClass` starts with `traefik`.             |
+| `ingress.traefik.annotations` | `{}`       | Annotations on the Traefik `IngressRoute`s (e.g. `external-dns`). Unused by the standard `Ingress`. |
+| `ingress.ingress_annotations` | `{}`       | Standard `Ingress` annotations. Ignored when `ingressClass` starts with `traefik`; use `ingress.traefik.annotations` there. |
 
 ## Configuration Settings Available
 
