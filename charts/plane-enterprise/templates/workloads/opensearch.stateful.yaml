@@ -50,7 +50,7 @@ spec:
         fsGroup: {{ . }}
       {{- end }}
       containers:
-      - image: {{ .Values.services.opensearch.image }}
+      - image: {{ include "plane.imageRef" (dict "image" .Values.services.opensearch.image "key" "services.opensearch.image" "root" $) }}
         imagePullPolicy: {{ .Values.services.opensearch.pullPolicy | default "IfNotPresent" }}
         name: {{ .Release.Name }}-opensearch
         stdin: true
@@ -119,7 +119,9 @@ spec:
       resources:
         requests:
           storage: {{ .Values.services.opensearch.volumeSize | default "5Gi" | quote }}
-      storageClassName: {{ .Values.env.storageClass | quote }}
+      {{- with include "plane.storageClassName" (dict "root" $ "name" (printf "%s-opensearch-wl" .Release.Name)) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       volumeMode: Filesystem
       
 {{- end }}

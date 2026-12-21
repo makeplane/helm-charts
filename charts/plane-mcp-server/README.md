@@ -43,7 +43,7 @@
 | Setting                      |        Default                | Required | Description                                                                 |
 | ---------------------------- | :---------------------------: | :------: | --------------------------------------------------------------------------- |
 | services.api.image           | makeplane/plane-mcp-server    |          | MCP Server Docker image name (without tag)                                  |
-| services.api.tag             |       v0.3.7                 |          | Docker image tag for the MCP server                                         |
+| services.api.tag             |       v4.2.0                 |          | Docker image tag for the MCP server                                         |
 | rolloutOnUpgrade             |            auto               |          | When `helm upgrade` restarts pods. Every workload carries `checksum/config`, a hash of the config this chart renders for it, so a change to the image tag, the pod spec or that config restarts it and nothing else does. `auto` also restarts on every upgrade when the image tag isn't a release version (doesn't start with `1.2` or `v1.2`, e.g. `stable`, `latest`, a branch tag), because a hash can't see a new build pushed under the same tag. `always` restarts every workload on every upgrade (the behaviour before 1.1.0); `never` restarts only on a tag, spec or config change. |
 | services.api.replicas        |           1                   |          | Number of MCP Server replicas                                               |
 | services.api.memoryLimit     |        1000Mi                 |          | Memory limit for MCP Server pods                                            |
@@ -76,7 +76,7 @@ Plane MCP Server uses [Valkey](https://valkey.io) (via the upstream [valkey-helm
 | services.valkey.remote_ssl                     |         false          |          | Enable TLS for the external Valkey/Redis connection. Rendered as a `rediss://` `REDIS_URL`; requires image `v0.3.2`+ |
 | valkey.nameOverride                   |                        |          | Override the Valkey service name. Defaults to `<release>-valkey`                                     |
 | valkey.image.repository               |     valkey/valkey      |          | Valkey Docker image repository                                                                        |
-| valkey.image.tag                      |         9.1.1          |          | Valkey Docker image tag                                                                               |
+| valkey.image.tag                      |         9.1.5          |          | Valkey Docker image tag                                                                               |
 | valkey.dataStorage.enabled            |         true           |          | Enable persistent storage for Valkey data                                                             |
 | valkey.dataStorage.className          |                        |          | Kubernetes storage class for the Valkey persistent volume                                             |
 | valkey.dataStorage.requestedSize      |         500Mi          |          | Persistent volume size. Unit must be in Mi or Gi                                                      |

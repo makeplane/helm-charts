@@ -41,7 +41,7 @@ spec:
     spec:
       {{- include "plane.podScheduling" (dict "svc" .Values.services.postgres "root" $) }}
       containers:
-      - image: {{ .Values.services.postgres.image }}
+      - image: {{ include "plane.imageRef" (dict "image" .Values.services.postgres.image "key" "services.postgres.image" "root" $) }}
         imagePullPolicy: {{ .Values.services.postgres.pullPolicy | default "IfNotPresent" }}
         name: {{ .Release.Name }}-pgdb
         stdin: true
@@ -84,7 +84,9 @@ spec:
       resources:
         requests:
           storage: {{ .Values.services.postgres.volumeSize | default "5Gi" | quote }}
-      storageClassName: {{ .Values.env.storageClass | quote }}
+      {{- with include "plane.storageClassName" (dict "root" $ "name" (printf "%s-pgdb-wl" .Release.Name)) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       volumeMode: Filesystem
       
 {{- end }}
