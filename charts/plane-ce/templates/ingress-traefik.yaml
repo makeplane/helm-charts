@@ -8,7 +8,9 @@ metadata:
     {{- include "plane.commonLabels" $ | nindent 4 }}
   {{- with (dig "traefik" "annotations" dict .Values.ingress) }}
   annotations:
-    {{- toYaml . | nindent 4 }}
+    {{- range $key, $value := . }}
+    {{ $key }}: {{ $value | quote }}
+    {{- end }}
   {{- end }}
   namespace: {{ .Release.Namespace }}
 spec:
@@ -111,7 +113,9 @@ metadata:
     {{- include "plane.commonLabels" $ | nindent 4 }}
   {{- with (dig "traefik" "annotations" dict .Values.ingress) }}
   annotations:
-    {{- toYaml . | nindent 4 }}
+    {{- range $key, $value := . }}
+    {{ $key }}: {{ $value | quote }}
+    {{- end }}
   {{- end }}
   namespace: {{ .Release.Namespace }}
 spec:
@@ -142,7 +146,9 @@ metadata:
     {{- include "plane.commonLabels" $ | nindent 4 }}
   {{- with (dig "traefik" "annotations" dict .Values.ingress) }}
   annotations:
-    {{- toYaml . | nindent 4 }}
+    {{- range $key, $value := . }}
+    {{ $key }}: {{ $value | quote }}
+    {{- end }}
   {{- end }}
   namespace: {{ .Release.Namespace }}
 spec:
