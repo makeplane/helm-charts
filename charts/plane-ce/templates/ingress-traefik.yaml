@@ -6,6 +6,10 @@ metadata:
   name: {{ .Release.Name }}-ingress
   labels:
     {{- include "plane.commonLabels" $ | nindent 4 }}
+  {{- with (dig "traefik" "annotations" dict .Values.ingress) }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   namespace: {{ .Release.Namespace }}
 spec:
   entryPoints:
@@ -105,6 +109,10 @@ metadata:
   name: {{ .Release.Name }}-minio-ingress
   labels:
     {{- include "plane.commonLabels" $ | nindent 4 }}
+  {{- with (dig "traefik" "annotations" dict .Values.ingress) }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   namespace: {{ .Release.Namespace }}
 spec:
   entryPoints:
@@ -132,6 +140,10 @@ metadata:
   name: {{ .Release.Name }}-rabbitmq-ingress
   labels:
     {{- include "plane.commonLabels" $ | nindent 4 }}
+  {{- with (dig "traefik" "annotations" dict .Values.ingress) }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   namespace: {{ .Release.Namespace }}
 spec:
   entryPoints:

@@ -41,6 +41,11 @@ ingress:
     # e.g. entryPoints: ['websecure', 'web'] or ['https'], or to select
     # 'websecure' when Traefik's own entrypoint terminates TLS.
     entryPoints: []
+    # Annotations added to every IngressRoute this chart renders (app, MinIO,
+    # RabbitMQ), e.g. for external-dns:
+    #   annotations:
+    #     external-dns.alpha.kubernetes.io/hostname: plane.example.com
+    annotations: {}
   # ingress_annotations: { "nginx.ingress.kubernetes.io/proxy-body-size": "5m" }
 
 # SSL Configuration - Valid only if ingress.enabled is true
