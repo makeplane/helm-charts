@@ -432,12 +432,42 @@ questions:
     default: "TTqazTcoBajYKzIAeIKFZeTX9czAoUsG"
   - variable: services.silo.migrator.enabled
     label: "Run Silo Database Migrations"
-    description: "Runs silo's migrate command as a Job. Needs a Plane version newer than v4.2.0."
+    description: "Runs silo's migrate command as a Job, and makes new silo pods wait for it. Needs a Plane version newer than v4.2.1: on an older one new silo pods never start."
     type: boolean
     default: false
   - variable: env.silo_envs.database_url
     label: "Silo Database URL"
-    description: "Leave empty to keep silo's tables in the Plane database."
+    description: "Writable Postgres for silo's own tables. Empty uses the Plane database."
+    type: password
+    default: ""
+  - variable: env.silo_envs.database_rds_secret_arn
+    label: "Silo Database RDS Secret ARN"
+    description: "Optional. AWS Secrets Manager secret with the user and password for silo's database, so a rotated password is picked up. They win over the ones in the URL."
+    type: string
+    default: ""
+  - variable: env.silo_envs.database_rds_username_key
+    label: "Silo Database RDS Username Key"
+    description: "Property that holds the user in that secret. Empty uses RDS_DB_USERNAME_KEY, then DB_USERNAME."
+    type: string
+    default: ""
+  - variable: env.silo_envs.database_rds_password_key
+    label: "Silo Database RDS Password Key"
+    description: "Property that holds the password in that secret. Empty uses RDS_DB_PASSWORD_KEY, then DB_PASSWORD."
+    type: string
+    default: ""
+  - variable: env.silo_envs.database_rds_host_key
+    label: "Silo Database RDS Host Key"
+    description: "Property that holds the host in that secret. Empty uses RDS_DB_HOST_KEY, then DB_HOST."
+    type: string
+    default: ""
+  - variable: env.silo_envs.database_rds_port_key
+    label: "Silo Database RDS Port Key"
+    description: "Property that holds the port in that secret. Empty uses RDS_DB_PORT_KEY, then DB_PORT."
+    type: string
+    default: ""
+  - variable: env.silo_envs.database_rds_name_key
+    label: "Silo Database RDS Name Key"
+    description: "Property that holds the database name in that secret. Empty uses RDS_DB_NAME_KEY, then DB_NAME."
     type: string
     default: ""
   - variable: env.silo_envs.database_schema

@@ -1,14 +1,26 @@
 {{- /* Applies silo's own database migrations (`node apps/silo migrate`): creates
        env.silo_envs.database_schema when it is missing and the tables in it. Plane's own
-       tables are never written.
+       tables are never written. The silo Deployment never migrates: its init container
+       (plane.siloWaitForMigrations) waits until this Job has applied everything.
 
-       Off by default: silo images up to v4.2.0 have no `migrate` command and exit 1 on it.
+       Off by default: silo images up to v4.2.1 have neither `migrate` nor
+       `wait-for-migrations`.
+
+       It uses SILO_DATABASE_URL, which the chart sets to env.silo_envs.database_url, or to
+       silo's DATABASE_URL when that value is empty. The database must be writable.
+
+       It does not wait for Django's migrations: silo's use only silo's own schema, and
+       waiting would let a stuck Django migration block silo.
+
+       A failed migrate exits 1, so the Job fails and new silo pods keep waiting. backoffLimit
+       is 6 so that a bundled Postgres still starting on a first install doesn't use up the
+       retries. restartPolicy is Never so that failed pods, and their logs, stay: with OnFailure
+       the pod is deleted once backoffLimit is reached.
 
        Named per run because Job specs are immutable -- same convention as
        migrator.job.yaml, pi-migrator.job.yaml and argus-migrator.job.yaml. It carries no
-       Helm hook, so the silo Deployment is created alongside it. That is safe: silo only
-       warns about pending migrations until its tables are in use, and from then on it exits
-       and restarts until this Job has applied them. */}}
+       Helm hook: with `--wait`, a post-upgrade hook would never run, because the silo pods
+       it unblocks have to be Ready first. */}}
 {{- if and .Values.services.silo.enabled (.Values.services.silo.migrator | default dict).enabled }}{{- $siloMigrateJobSpec := include "plane.siloMigrateJobSpec" . }}
 
 apiVersion: batch/v1
@@ -23,9 +35,7 @@ metadata:
 
 {{- define "plane.siloMigrateJobSpec" -}}
 spec:
-  backoffLimit: 3
-  {{- /* Covers the wait for Django's migrations: wait_for_migrations polls with no limit. */}}
-  activeDeadlineSeconds: {{ .Values.services.silo.migrator.activeDeadlineSeconds | default 3600 }}
+  backoffLimit: 6
   template:
     metadata:
       labels:
@@ -40,95 +50,22 @@ spec:
       {{- with (include "plane.s3CANodeVolumes" .) }}
 {{ . | indent 6 }}
       {{- end }}
+      {{- if include "plane.s3CAEnabled" . }}
       initContainers:
-      {{- /* silo's migrations run after Django's. The wait is also what makes this Job
-             reliable on a fresh install: `migrate` gives up on an unreachable database after
-             a few attempts and then exits 0 (so compose installs still start silo), which
-             would complete the Job with nothing applied. */}}
-      - name: wait-for-migrations
-        image: {{ include "plane.image" (dict "image" .Values.services.api.image "default" "makeplane/backend-commercial" "root" $) }}
-        imagePullPolicy: {{ .Values.services.api.pullPolicy | default "Always" }}
-        {{- include "plane.containerSecurityContext" . }}
-        command:
-          - /bin/bash
-          - -c
-          - |
-            set -e
-            python manage.py wait_for_db
-            python manage.py wait_for_migrations
-        envFrom:
-          - configMapRef:
-              name: {{ .Release.Name }}-app-vars
-              optional: false
-          - secretRef:
-              name: {{ if not (empty .Values.external_secrets.app_env_existingSecret) }}{{ .Values.external_secrets.app_env_existingSecret }}{{ else }}{{ .Release.Name }}-app-secrets{{ end }}
-              optional: false
-          - secretRef:
-              name: {{ if not (empty .Values.external_secrets.doc_store_existingSecret) }}{{ .Values.external_secrets.doc_store_existingSecret }}{{ else }}{{ .Release.Name }}-doc-store-secrets{{ end }}
-              optional: false
-          - secretRef:
-              name: {{ if not (empty .Values.external_secrets.opensearch_existingSecret) }}{{ .Values.external_secrets.opensearch_existingSecret }}{{ else }}{{ .Release.Name }}-opensearch-secrets{{ end }}
-              optional: false
-          - secretRef:
-              name: {{ if not (empty .Values.external_secrets.silo_env_existingSecret) }}{{ .Values.external_secrets.silo_env_existingSecret }}{{ else }}{{ .Release.Name }}-silo-secrets{{ end }}
-              optional: false
-          {{- /* LAST in envFrom, as in the migrator: later sources win. */}}
-          {{- include "plane.appKeysSecretRef" . }}
-        {{- if or .Values.extraEnv (include "plane.infraCredsEnv" .) }}
-        env:
-          {{- with (include "plane.infraCredsEnv" .) }}
-{{ trim . | indent 10 }}
-          {{- end }}
-          {{- if .Values.extraEnv }}
-          {{- toYaml .Values.extraEnv | nindent 10 }}
-          {{- end }}
-        {{- end }}
       {{- include "plane.siloCAInitContainer" . }}
+      {{- end }}
       containers:
       - name: {{ .Release.Name }}-silo-migrate
         {{- include "plane.containerSecurityContext" . }}
         image: {{ include "plane.image" (dict "image" .Values.services.silo.image "default" "makeplane/silo-commercial" "root" $) }}
         imagePullPolicy: {{ .Values.services.silo.pullPolicy | default "Always" }}
         command: ["node", "apps/silo", "migrate"]
-        resources:
-          requests:
-            memory: {{ .Values.services.silo.memoryRequest | default "256Mi" | quote }}
-            cpu: {{ .Values.services.silo.cpuRequest | default "100m" | quote }}
-          limits:
-            memory: {{ .Values.services.silo.memoryLimit | default "2Gi" | quote }}
-            cpu: {{ .Values.services.silo.cpuLimit | default "2000m" | quote }}
+        {{- include "plane.siloMigrationResources" . }}
         {{- with (include "plane.s3CANodeBundleMount" .) }}
 {{ . | indent 8 }}
         {{- end }}
-        {{- /* The same env as the silo Deployment: it validates the whole set at startup. */}}
-        envFrom:
-          - configMapRef:
-              name: {{ .Release.Name }}-silo-vars
-              optional: false
-          - secretRef:
-              name: {{ if not (empty .Values.external_secrets.silo_env_existingSecret) }}{{ .Values.external_secrets.silo_env_existingSecret }}{{ else }}{{ .Release.Name }}-silo-secrets{{ end }}
-              optional: false
-          - secretRef:
-              name: {{ if not (empty .Values.external_secrets.doc_store_existingSecret) }}{{ .Values.external_secrets.doc_store_existingSecret }}{{ else }}{{ .Release.Name }}-doc-store-secrets{{ end }}
-              optional: false
-          {{- with (include "plane.otel.envFrom" $) }}{{ . | nindent 10 }}{{- end }}
-          {{- /* LAST in envFrom, as in the silo Deployment: later sources win. */}}
-          {{- include "plane.appKeysSecretRef" . }}
-          {{- include "plane.siloConnectorsSecretRef" . }}
-        {{- if or .Values.extraEnv (include "plane.s3CAEnabled" .) (include "plane.siloInfraCredsEnv" .) (eq (include "plane.otel.enabled" .) "true") }}
-        env:
-          {{- with (include "plane.s3CANodeEnvVars" .) }}
-{{ . | indent 10 }}
-          {{- end }}
-          {{- with (include "plane.siloInfraCredsEnv" .) }}
-{{ trim . | indent 10 }}
-          {{- end }}
-          {{- with (include "plane.otel.serviceEnv" (dict "ctx" $ "service" "silo")) }}{{ . | nindent 10 }}{{- end }}
-          {{- if .Values.extraEnv }}
-          {{- toYaml .Values.extraEnv | nindent 10 }}
-          {{- end }}
-        {{- end }}
-      restartPolicy: OnFailure
+        {{- include "plane.siloEnv" (dict "root" $ "service" "silo-migrator") }}
+      restartPolicy: Never
       serviceAccount: {{ include "plane.serviceAccountName" . }}
       serviceAccountName: {{ include "plane.serviceAccountName" . }}
 {{- end }}
