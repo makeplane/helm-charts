@@ -654,6 +654,12 @@ services:
     podDisruptionBudget: {}
     labels: {}
     annotations: {}
+    # The silo-migrate Job (`node apps/silo migrate`), and an init container on the silo
+    # Deployment that waits for it (`wait-for-migrations`). Silo images up to v4.2.1 have
+    # neither command: enable it only with a planeVersion newer than v4.2.1, or the Job
+    # fails and new silo pods never start. See "Silo database" in the README.
+    migrator:
+      enabled: false
     connectors:
       slack:
         enabled: false
@@ -1256,7 +1262,7 @@ global:
 
   # Render identical manifests for identical values, for GitOps tools (ArgoCD,
   # Flux, Fleet) that otherwise show the release as permanently out of sync. The
-  # migrator, Plane AI migrator, Argus migrator and MinIO bucket Jobs are then
+  # migrator, Plane AI migrator, Argus migrator, silo migrator and MinIO bucket Jobs are then
   # named after a hash of their own spec instead of the render time, so they rerun
   # only when something in them changes (an image, config, or the chart version).
   # A failed Job is not retried by re-rendering the same values: delete it, or set
@@ -1440,6 +1446,30 @@ env:
     jira_server_issues_page_size: 50
     jira_server_issues_parallel_pages: 1
     cursor_webhook_secret: 'TTqazTcoBajYKzIAeIKFZeTX9czAoUsG'
+    # Silo's own tables, in a schema of their own. SILO_DATABASE_URL: silo requires it after
+    # v4.2.1 and has no fallback of its own, so the chart does: empty = silo's DATABASE_URL.
+    # The database must be writable. With external_secrets.silo_env_existingSecret, put
+    # SILO_DATABASE_URL in that Secret instead; it must be there, or silo won't start. With
+    # external_secrets.database there is no URL to fall back to: set this or
+    # database_rds_secret_arn.
+    database_url: ''
+    # SILO_RDS_SECRET_ARN: an AWS Secrets Manager secret with the user and password for silo's
+    # database, so silo picks up a rotated password. They win over the ones in the URL; host,
+    # port, database and sslmode come from the URL. Without a URL, the secret must also hold
+    # the host and database name. Silo's AWS identity must be allowed to read it.
+    database_rds_secret_arn: ''
+    # The property names inside that secret. Empty = silo's defaults (DB_USERNAME,
+    # DB_PASSWORD, DB_HOST, DB_PORT, DB_NAME), or RDS_DB_*_KEY when set.
+    database_rds_username_key: ''
+    database_rds_password_key: ''
+    database_rds_host_key: ''
+    database_rds_port_key: ''
+    database_rds_name_key: ''
+    # Set it once, before the first migrate: a later change points silo at a new,
+    # empty schema.
+    database_schema: 'silo'
+    # Most connections one silo process opens for these tables, on top of its Plane pool.
+    database_pool_size: 10
 
   argus_envs:
     # REQUIRED when services.argus.enabled. HKDF master key for finding

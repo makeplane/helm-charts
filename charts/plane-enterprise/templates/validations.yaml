@@ -95,3 +95,36 @@ the pod runs but nothing routes to it.
 {{- if and (.Values.services.docs | default dict).enabled (kindIs "string" .Values.services.docs.image) (contains ":" (.Values.services.docs.image | default "" | splitList "/" | last)) }}
 {{- fail (printf "services.docs.image (%s) includes a tag. Set the repository only and put the docs version in services.docs.version." .Values.services.docs.image) }}
 {{- end }}
+
+{{- /*
+Silo's own database. A value that would be ignored is refused. The schema and pool size rules are
+silo's own, checked here so a bad value fails the render instead of the Job.
+*/ -}}
+{{- if .Values.services.silo.enabled }}
+{{- $silo := .Values.env.silo_envs }}
+{{- if and $silo.database_url .Values.external_secrets.silo_env_existingSecret }}
+{{- fail "env.silo_envs.database_url is set, but it is not used when external_secrets.silo_env_existingSecret supplies silo's Secret. Clear it, and put SILO_DATABASE_URL in that Secret." }}
+{{- end }}
+{{- $schema := $silo.database_schema | default "silo" | toString }}
+{{- if or (not (regexMatch "^[a-z_][a-z0-9_]{0,62}$" $schema)) (has $schema (list "public" "information_schema")) (hasPrefix "pg_" $schema) }}
+{{- fail (printf "env.silo_envs.database_schema (%q) is not a name silo accepts. Use lowercase letters, digits and \"_\", not starting with a digit, at most 63 characters; \"public\", \"information_schema\" and names starting with \"pg_\" are refused." $schema) }}
+{{- end }}
+{{- $pool := $silo.database_pool_size | default 10 | toString }}
+{{- if or (not (regexMatch "^[1-9][0-9]*$" $pool)) (eq $pool "1") }}
+{{- fail (printf "env.silo_envs.database_pool_size is %s; it must be a whole number of at least 2, because silo's migrator holds its lock on one connection and applies migrations on another." $pool) }}
+{{- end }}
+{{- if (.Values.services.silo.migrator | default dict).enabled }}
+{{- /* With external_secrets.database the chart sees only a user and a password key, and silo doesn't
+       build SILO_DATABASE_URL from the POSTGRES_* parts. $(VAR) expansion can't percent-encode the
+       password, so the chart doesn't compose one either. */}}
+{{- $named := or $silo.database_url $silo.database_rds_secret_arn .Values.external_secrets.silo_env_existingSecret }}
+{{- range (.Values.extraEnv | default list) }}
+{{- if and (kindIs "map" .) (has (toString .name) (list "SILO_DATABASE_URL" "SILO_RDS_SECRET_ARN")) }}
+{{- $named = true }}
+{{- end }}
+{{- end }}
+{{- if and (not $named) (or (include "plane.externalDatabase" .) (not (or .Values.services.postgres.local_setup .Values.env.pgdb_remote_url))) }}
+{{- fail "services.silo.migrator.enabled is set, but nothing gives silo a database for its own tables. The chart can't derive one from external_secrets.database: silo needs a URL. Set env.silo_envs.database_url or env.silo_envs.database_rds_secret_arn, or supply SILO_DATABASE_URL through external_secrets.silo_env_existingSecret or extraEnv." }}
+{{- end }}
+{{- end }}
+{{- end }}

@@ -650,6 +650,116 @@ Caller must nindent to the correct depth.
 {{- end -}}
 
 {{/*
+The init container that assembles the custom CA bundle for silo's image, shared by the
+silo Deployment and its migrator Job. Call with the root context, directly under
+initContainers (it carries its own indentation).
+*/}}
+{{- define "plane.siloCAInitContainer" -}}
+{{- if include "plane.s3CAEnabled" . }}
+      - name: prepare-ca-bundle
+        image: {{ include "plane.imageRef" (dict "image" .Values.services.silo.init_image "default" "busybox:1.38.0" "key" "services.silo.init_image" "root" $) }}
+        imagePullPolicy: IfNotPresent
+        {{- include "plane.containerSecurityContext" . }}
+        command:
+          - /bin/sh
+          - -c
+          - |
+            set -e
+            echo "Preparing custom CA bundle for Node.js..."
+            if [ "$(ls -A /s3-custom-ca)" ]; then
+              cat /s3-custom-ca/* > /ca-bundle/custom-ca-bundle.crt
+              echo "CA bundle created at /ca-bundle/custom-ca-bundle.crt"
+            else
+              echo "No custom CA certificates found, creating empty bundle"
+              touch /ca-bundle/custom-ca-bundle.crt
+            fi
+        volumeMounts:
+          - name: s3-custom-ca
+            mountPath: /s3-custom-ca
+            readOnly: true
+          - name: ca-bundle
+            mountPath: /ca-bundle
+{{- end }}
+{{- end -}}
+
+{{/*
+envFrom and env of the silo container, shared by the silo Deployment, the init container that waits
+for silo's migrations and the migrator Job, so all three resolve the same database.
+Call with (dict "root" $ "service" <OTel service name>); it carries its own indentation.
+*/}}
+{{- define "plane.siloEnv" -}}
+{{- $service := .service -}}
+{{- with .root }}
+        envFrom:
+          - configMapRef:
+              name: {{ .Release.Name }}-silo-vars
+              optional: false
+          - secretRef:
+              name: {{ if not (empty .Values.external_secrets.silo_env_existingSecret) }}{{ .Values.external_secrets.silo_env_existingSecret }}{{ else }}{{ .Release.Name }}-silo-secrets{{ end }}
+              optional: false
+          - secretRef:
+              name: {{ if not (empty .Values.external_secrets.doc_store_existingSecret) }}{{ .Values.external_secrets.doc_store_existingSecret }}{{ else }}{{ .Release.Name }}-doc-store-secrets{{ end }}
+              optional: false
+          {{- with (include "plane.otel.envFrom" .) }}{{ . | nindent 10 }}{{- end }}
+          {{- /* LAST in envFrom, deliberately: envFrom is later-source-wins, so these must
+                 follow app_env/silo_env/live_env. Those may carry their own copy of a key a
+                 group hook owns, and first would let the stale copy win on one workload but
+                 not another -- the app and live copies of LIVE_SERVER_SECRET_KEY must agree
+                 or live-server auth fails with nothing logged. */}}
+          {{- include "plane.appKeysSecretRef" . }}
+          {{- include "plane.siloConnectorsSecretRef" . }}
+        {{- if or .Values.extraEnv (include "plane.s3CAEnabled" .) (include "plane.siloInfraCredsEnv" .) (eq (include "plane.otel.enabled" .) "true") }}
+        env:
+          {{- with (include "plane.s3CANodeEnvVars" .) }}
+{{ . | indent 10 }}
+          {{- end }}
+          {{- with (include "plane.siloInfraCredsEnv" .) }}
+{{ trim . | indent 10 }}
+          {{- end }}
+          {{- with (include "plane.otel.serviceEnv" (dict "ctx" . "service" $service)) }}{{ . | nindent 10 }}{{- end }}
+          {{- if .Values.extraEnv }}
+          {{- toYaml .Values.extraEnv | nindent 10 }}
+          {{- end }}
+        {{- end }}
+{{- end }}
+{{- end -}}
+
+{{/*
+Resources of the containers that run silo's migrations or wait for them: silo's own, so the init
+container never raises the pod's request.
+*/}}
+{{- define "plane.siloMigrationResources" }}
+        resources:
+          requests:
+            memory: {{ .Values.services.silo.memoryRequest | default "256Mi" | quote }}
+            cpu: {{ .Values.services.silo.cpuRequest | default "100m" | quote }}
+          limits:
+            memory: {{ .Values.services.silo.memoryLimit | default "2Gi" | quote }}
+            cpu: {{ .Values.services.silo.cpuLimit | default "2000m" | quote }}
+{{- end -}}
+
+{{/*
+Init container of the silo Deployment, rendered only with services.silo.migrator.enabled: holds the
+pod until the silo-migrate Job has applied every migration in this image. `wait-for-migrations` only
+checks, it never migrates. If the Job fails, new pods stay in Init and the old ones keep serving.
+Call with the root context, after plane.siloCAInitContainer (it mounts the bundle that one builds).
+*/}}
+{{- define "plane.siloWaitForMigrations" -}}
+{{- if (.Values.services.silo.migrator | default dict).enabled }}
+      - name: wait-for-silo-migrations
+        {{- include "plane.containerSecurityContext" . }}
+        image: {{ include "plane.image" (dict "image" .Values.services.silo.image "default" "makeplane/silo-commercial" "root" $) }}
+        imagePullPolicy: {{ .Values.services.silo.pullPolicy | default "Always" }}
+        command: ["node", "apps/silo", "wait-for-migrations"]
+        {{- include "plane.siloMigrationResources" . }}
+        {{- with (include "plane.s3CANodeBundleMount" .) }}
+{{ . | indent 8 }}
+        {{- end }}
+        {{- include "plane.siloEnv" (dict "root" $ "service" "silo") }}
+{{- end }}
+{{- end -}}
+
+{{/*
 OpenTelemetry — returns "true" when observability.otel.enabled is set, else "".
 */}}
 {{- define "plane.otel.enabled" -}}

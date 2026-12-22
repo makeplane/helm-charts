@@ -110,6 +110,11 @@ silently becomes the live value again if app_keys_existingSecret is ever unset.
 {{- end }}
 {{- end }}
 
+{{- /* Silo's own database. The chart cannot see whether an operator-supplied Secret has the key. */}}
+{{- if and .Values.services.silo.enabled (.Values.services.silo.migrator | default dict).enabled .Values.external_secrets.silo_env_existingSecret (empty .Values.env.silo_envs.database_rds_secret_arn) }}
+{{- $warnings = append $warnings (printf "The silo migrator is enabled and silo's Secret comes from silo_env_existingSecret (%s).\n    Make sure that Secret carries SILO_DATABASE_URL, pointing at a writable Postgres. The\n    chart cannot check it, and without it the migrator Job fails and new silo pods never\n    start." .Values.external_secrets.silo_env_existingSecret) }}
+{{- end }}
+
 {{- /* Runner signing key (plane.runnerHmacResolve). While app_keys_existingSecret is set
        the chart renders no RUNNER_HMAC_SECRET_KEY of its own and cannot look inside that
        Secret; one built from the key list of an older README would lack it, and the runner

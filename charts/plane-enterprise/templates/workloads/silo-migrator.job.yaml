@@ -1,0 +1,71 @@
+{{- /* Applies silo's own database migrations (`node apps/silo migrate`): creates
+       env.silo_envs.database_schema when it is missing and the tables in it. Plane's own
+       tables are never written. The silo Deployment never migrates: its init container
+       (plane.siloWaitForMigrations) waits until this Job has applied everything.
+
+       Off by default: silo images up to v4.2.1 have neither `migrate` nor
+       `wait-for-migrations`.
+
+       It uses SILO_DATABASE_URL, which the chart sets to env.silo_envs.database_url, or to
+       silo's DATABASE_URL when that value is empty. The database must be writable.
+
+       It does not wait for Django's migrations: silo's use only silo's own schema, and
+       waiting would let a stuck Django migration block silo.
+
+       A failed migrate exits 1, so the Job fails and new silo pods keep waiting. backoffLimit
+       is 6 so that a bundled Postgres still starting on a first install doesn't use up the
+       retries. restartPolicy is Never so that failed pods, and their logs, stay: with OnFailure
+       the pod is deleted once backoffLimit is reached.
+
+       Named per run because Job specs are immutable -- same convention as
+       migrator.job.yaml, pi-migrator.job.yaml and argus-migrator.job.yaml. It carries no
+       Helm hook: with `--wait`, a post-upgrade hook would never run, because the silo pods
+       it unblocks have to be Ready first. */}}
+{{- if and .Values.services.silo.enabled (.Values.services.silo.migrator | default dict).enabled }}{{- $siloMigrateJobSpec := include "plane.siloMigrateJobSpec" . }}
+
+apiVersion: batch/v1
+kind: Job
+metadata:
+  namespace: {{ .Release.Namespace }}
+  name: {{ .Release.Name }}-silo-migrate-{{ include "plane.jobRunSuffix" (dict "context" . "spec" $siloMigrateJobSpec) }}
+  {{- include "plane.labelsAndAnnotations" (dict "context" $ "values" .Values.services.silo) }}
+{{ $siloMigrateJobSpec }}
+---
+{{- end }}
+
+{{- define "plane.siloMigrateJobSpec" -}}
+spec:
+  backoffLimit: 6
+  template:
+    metadata:
+      labels:
+        app.name: {{ .Release.Namespace }}-{{ .Release.Name }}-silo-migrate
+        {{- include "plane.commonLabels" $ | nindent 8 }}
+        {{- include "plane.serviceAccountPodLabels" . }}
+      annotations:
+        {{- include "plane.podAnnotations" . | nindent 8 }}
+    spec:
+      {{- include "plane.podScheduling" (dict "svc" .Values.services.silo "root" $) }}
+      {{- include "plane.podSecurityContext" . }}
+      {{- with (include "plane.s3CANodeVolumes" .) }}
+{{ . | indent 6 }}
+      {{- end }}
+      {{- if include "plane.s3CAEnabled" . }}
+      initContainers:
+      {{- include "plane.siloCAInitContainer" . }}
+      {{- end }}
+      containers:
+      - name: {{ .Release.Name }}-silo-migrate
+        {{- include "plane.containerSecurityContext" . }}
+        image: {{ include "plane.image" (dict "image" .Values.services.silo.image "default" "makeplane/silo-commercial" "root" $) }}
+        imagePullPolicy: {{ .Values.services.silo.pullPolicy | default "Always" }}
+        command: ["node", "apps/silo", "migrate"]
+        {{- include "plane.siloMigrationResources" . }}
+        {{- with (include "plane.s3CANodeBundleMount" .) }}
+{{ . | indent 8 }}
+        {{- end }}
+        {{- include "plane.siloEnv" (dict "root" $ "service" "silo-migrator") }}
+      restartPolicy: Never
+      serviceAccount: {{ include "plane.serviceAccountName" . }}
+      serviceAccountName: {{ include "plane.serviceAccountName" . }}
+{{- end }}
