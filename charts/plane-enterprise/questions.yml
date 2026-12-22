@@ -34,7 +34,7 @@ questions:
 - variable: planeVersion
   label: Plane Version (Docker Image Tag)
   type: string
-  default: v4.2.0
+  default: v4.2.1
   required: true
   group: "Docker Registry"
   subquestions:
@@ -1639,7 +1639,7 @@ questions:
   - variable: services.redis.image
     label: "Docker Image"
     type: string
-    default: "valkey/valkey:7.2.11-alpine"
+    default: "valkey/valkey:8.1.13-alpine"
     show_if: "services.redis.local_setup=true"
   - variable: services.redis.pullPolicy
     label: "Redis Pull Policy"
