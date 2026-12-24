@@ -55,7 +55,9 @@ data:
   API_KEY_RATE_LIMIT: {{ .Values.env.api_key_rate_limit | default "60/minute" | quote }}
   ENABLE_DRF_SPECTACULAR: {{ .Values.env.enable_drf_spectacular | default false | ternary "1" "0" | quote }}
 
-  {{- if and .Values.ingress.appHost (eq (include "plane.tlsEnabled" .) "true") }}
+  {{- if .Values.env.web_url }}
+  WEB_URL: {{ .Values.env.web_url | quote }}
+  {{- else if and .Values.ingress.appHost (eq (include "plane.tlsEnabled" .) "true") }}
   WEB_URL: "https://{{ .Values.ingress.appHost }}"
   {{- else if .Values.ingress.appHost }}
   WEB_URL: "http://{{ .Values.ingress.appHost }}"
