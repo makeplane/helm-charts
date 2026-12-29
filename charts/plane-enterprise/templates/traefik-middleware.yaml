@@ -9,6 +9,20 @@ metadata:
 spec:
   buffering:
     maxRequestBodyBytes: {{ .Values.ingress.traefik.maxRequestBodyBytes | default 20971520 }}
+---
+{{- /* Removes the Server header, which names the software behind each service (uvicorn, nginx).
+       An empty value removes a header. It does not buffer, so the streaming routes use it too. */}}
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ .Release.Name }}-hide-server
+  labels:
+    {{- include "plane.commonLabels" $ | nindent 4 }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  headers:
+    customResponseHeaders:
+      Server: ""
 
 {{- if .Values.services.drawio.local_setup }}
 ---

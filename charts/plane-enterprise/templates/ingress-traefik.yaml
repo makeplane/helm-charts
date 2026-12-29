@@ -27,6 +27,7 @@ spec:
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathPrefix(`/spaces/`)
     kind: Rule
     middlewares:
+      - name: {{ .Release.Name }}-hide-server
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-space
@@ -35,6 +36,7 @@ spec:
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathPrefix(`/god-mode/`)
     kind: Rule
     middlewares:
+      - name: {{ .Release.Name }}-hide-server
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-admin
@@ -45,6 +47,8 @@ spec:
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathRegexp(`^/api/workspaces/[^/]+/runs/[^/]+/activities/stream/$`)
     kind: Rule
     priority: 1000
+    middlewares:
+      - name: {{ .Release.Name }}-hide-server
     services:
       - name: {{ .Release.Name }}-api
         port: 8000
@@ -52,6 +56,7 @@ spec:
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathPrefix(`/api/`)
     kind: Rule
     middlewares:
+      - name: {{ .Release.Name }}-hide-server
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-api
@@ -60,6 +65,7 @@ spec:
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathPrefix(`/auth/`)
     kind: Rule
     middlewares:
+      - name: {{ .Release.Name }}-hide-server
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-api
@@ -68,6 +74,7 @@ spec:
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathPrefix(`/static/`)
     kind: Rule
     middlewares:
+      - name: {{ .Release.Name }}-hide-server
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-api
@@ -76,6 +83,7 @@ spec:
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathPrefix(`/graphql/`)
     kind: Rule
     middlewares:
+      - name: {{ .Release.Name }}-hide-server
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-api
@@ -84,6 +92,7 @@ spec:
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathPrefix(`/marketplace/`)
     kind: Rule
     middlewares:
+      - name: {{ .Release.Name }}-hide-server
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-api
@@ -93,6 +102,7 @@ spec:
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathPrefix(`/dav/`)
     kind: Rule
     middlewares:
+      - name: {{ .Release.Name }}-hide-server
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-api
@@ -107,6 +117,8 @@ spec:
   - match: Host(`{{ .Values.license.licenseDomain }}`) && (Path(`/live/api/ai/write`) || PathRegexp(`^/live/export/[^/]+/sse$`))
     kind: Rule
     priority: 1000
+    middlewares:
+      - name: {{ .Release.Name }}-hide-server
     services:
       - name: {{ .Release.Name }}-live
         port: 3000
@@ -114,6 +126,7 @@ spec:
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathPrefix(`/live/`)
     kind: Rule
     middlewares:
+      - name: {{ .Release.Name }}-hide-server
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-live
@@ -123,6 +136,7 @@ spec:
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathPrefix(`/silo/`)
     kind: Rule
     middlewares:
+      - name: {{ .Release.Name }}-hide-server
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-silo
@@ -135,6 +149,7 @@ spec:
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathPrefix(`{{ trimSuffix "/" .Values.env.argus_envs.base_path }}/`)
     kind: Rule
     middlewares:
+      - name: {{ .Release.Name }}-hide-server
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-argus
@@ -146,6 +161,7 @@ spec:
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathPrefix(`/pi/api/v1/attachments/`)
     kind: Rule
     middlewares:
+      - name: {{ .Release.Name }}-hide-server
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-pi-api
@@ -153,12 +169,16 @@ spec:
   # Chat answer stream (SSE): no buffering middleware
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathPrefix(`/pi/api/v1/chat/stream-answer/`)
     kind: Rule
+    middlewares:
+      - name: {{ .Release.Name }}-hide-server
     services:
       - name: {{ .Release.Name }}-pi-api
         port: 8000
   # Everything else in pi (incl. streaming/SSE): no buffering middleware
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathPrefix(`/pi/`)
     kind: Rule
+    middlewares:
+      - name: {{ .Release.Name }}-hide-server
     services:
       - name: {{ .Release.Name }}-pi-api
         port: 8000
@@ -172,6 +192,8 @@ spec:
          buffered route never delivers the SSE endpoint event and delays every streamed reply. */}}
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathPrefix(`{{ $mcpPrefix }}/`)
     kind: Rule
+    middlewares:
+      - name: {{ .Release.Name }}-hide-server
     services:
       - name: {{ .Release.Name }}-mcp-server
         port: 8211
@@ -182,6 +204,8 @@ spec:
          reach it rather than the web app. Plane serves nothing under /.well-known. */}}
   - match: Host(`{{ .Values.license.licenseDomain }}`) && (PathPrefix(`/.well-known/oauth-protected-resource{{ $mcpPrefix }}`) || PathPrefix(`/.well-known/oauth-authorization-server{{ $mcpPrefix }}`))
     kind: Rule
+    middlewares:
+      - name: {{ .Release.Name }}-hide-server
     services:
       - name: {{ .Release.Name }}-mcp-server
         port: 8211
@@ -191,6 +215,7 @@ spec:
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathPrefix(`/{{ .Values.env.docstore_bucket }}`)
     kind: Rule
     middlewares:
+      - name: {{ .Release.Name }}-hide-server
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-minio
@@ -211,6 +236,7 @@ spec:
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathPrefix(`/drawio/`)
     kind: Rule
     middlewares:
+      - name: {{ .Release.Name }}-hide-server
       - name: {{ .Release.Name }}-drawio-stripprefix
       - name: {{ .Release.Name }}-body-limit
     services:
@@ -221,6 +247,8 @@ spec:
   {{- if and (.Values.services.docs | default dict).enabled .Values.ingress.docsHost }}
   - match: Host(`{{ .Values.ingress.docsHost }}`)
     kind: Rule
+    middlewares:
+      - name: {{ .Release.Name }}-hide-server
     services:
       - name: {{ .Release.Name }}-docs
         port: 8080
@@ -230,6 +258,7 @@ spec:
   - match: Host(`{{ .Values.license.licenseDomain }}`) && PathPrefix(`/`)
     kind: Rule
     middlewares:
+      - name: {{ .Release.Name }}-hide-server
       - name: {{ .Release.Name }}-body-limit
     services:
       - name: {{ .Release.Name }}-web
