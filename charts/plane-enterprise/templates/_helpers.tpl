@@ -925,12 +925,16 @@ and supply it in ONE of these ways:
 
 {{/*
 storageClassName line for a bundled StatefulSet's volume claims. Empty env.storageClass omits it: the cluster default applies.
-An upgrade keeps an existing "" (charts before 4.1.0), because claim templates are immutable.
-Call with (dict "root" $ "name" <StatefulSet name>).
+"-" repeats what charts before 4.1.0 rendered for an empty class ("", or unset where "unset" is true), for renders
+without cluster access. An upgrade keeps an existing "" on its own. Call with (dict "root" $ "name" <StatefulSet> ["unset" true]).
 */}}
 {{- define "plane.storageClassName" -}}
 {{- $class := .root.Values.env.storageClass -}}
-{{- if $class -}}
+{{- if eq (toString $class) "-" -}}
+{{- if not .unset -}}
+storageClassName: ""
+{{- end -}}
+{{- else if $class -}}
 storageClassName: {{ $class | quote }}
 {{- else if .root.Release.IsUpgrade -}}
 {{- $sts := lookup "apps/v1" "StatefulSet" .root.Release.Namespace .name | default dict -}}

@@ -1277,6 +1277,8 @@ global:
   deterministicRender: false
 
 env:
+  # Empty: the cluster's default StorageClass. "-": what charts before 4.1.0 rendered for an empty
+  # class, for those installs rendered without cluster access (helm template, Argo CD). See the README.
   storageClass: ''
 
   # Fail the render instead of falling back to this chart's public example values

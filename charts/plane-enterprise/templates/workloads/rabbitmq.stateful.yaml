@@ -96,7 +96,7 @@ spec:
       resources:
         requests:
           storage: {{ .Values.services.rabbitmq.volumeSize | default "100Mi" | quote }}
-      {{- with include "plane.storageClassName" (dict "root" $ "name" (printf "%s-rabbitmq-wl" .Release.Name)) }}
+      {{- with include "plane.storageClassName" (dict "root" $ "name" (printf "%s-rabbitmq-wl" .Release.Name) "unset" true) }}
       {{- . | nindent 6 }}
       {{- end }}
       volumeMode: Filesystem
