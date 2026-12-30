@@ -28,6 +28,12 @@ Plane Enterprise {{ .Chart.Version }} — release {{ .Release.Name }} in namespa
 {{- $warnings = append $warnings (printf "env.web_url (%s) does not match license.licenseDomain (%s).\n    Integration redirect URIs are generated from licenseDomain, so they will point at\n    a host your users are not on and OAuth will fail the redirect check. Set both to\n    the host users actually reach." .Values.env.web_url .Values.license.licenseDomain) }}
 {{- end }}
 
+{{- /* An http env.web_url wins over the ssl settings for WEB_URL, but plane.ownOrigins lists
+       only https once TLS is on, so the configured web origin is missing from the CORS list. */}}
+{{- if and (eq (include "plane.tlsEnabled" .) "true") (hasPrefix "http://" (lower (trim (.Values.env.web_url | default "")))) }}
+{{- $warnings = append $warnings (printf "env.web_url (%s) is http://, but TLS is on.\n    WEB_URL keeps the http address, while the chart puts only\n    https://%s in CORS_ALLOWED_ORIGINS. Browser requests from the\n    http origin are refused unless env.cors_allowed_origins adds it.\n    Remove env.web_url, or change it to https://." .Values.env.web_url .Values.license.licenseDomain) }}
+{{- end }}
+
 {{- /* Plane AI's Celery broker is RabbitMQ. Without one configured here, the chart renders
        pi an empty AMQP_URL and pi falls back to a broker on localhost. */}}
 {{- if and .Values.services.pi.enabled (empty .Values.external_secrets.pi_api_env_existingSecret) (not .Values.services.rabbitmq.local_setup) (not .Values.services.rabbitmq.external_rabbitmq_url) (not (include "plane.externalRabbitmq" .)) }}
