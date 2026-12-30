@@ -72,7 +72,9 @@ spec:
       resources:
         requests:
           storage: {{ .Values.services.redis.volumeSize | default "1Gi" | quote }}
-      storageClassName: {{ .Values.env.storageClass | quote }}
+      {{- with include "plane.storageClassName" (dict "root" $ "name" (printf "%s-redis-wl" .Release.Name)) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       volumeMode: Filesystem
       
 {{- end }}
