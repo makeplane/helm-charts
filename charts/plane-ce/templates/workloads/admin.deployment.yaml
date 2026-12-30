@@ -57,6 +57,16 @@ spec:
           limits:
             memory: {{ .Values.admin.memoryLimit  | default "1000Mi" | quote }}
             cpu: {{ .Values.admin.cpuLimit | default "500m" | quote}}
+        readinessProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /god-mode
+            port: 3000
+            scheme: HTTP
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+
       {{- include "plane.podScheduling" .Values.admin }}
       serviceAccount: {{ include "plane.serviceAccountName" . }}
       serviceAccountName: {{ include "plane.serviceAccountName" . }}

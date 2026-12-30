@@ -70,6 +70,16 @@ spec:
                  stale key in an operator-supplied Secret win on one workload and not the
                  other, which breaks live-server auth with no error. */}}
           {{- include "plane.appKeysSecretRef" . }}
+        readinessProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /live/health
+            port: 3000
+            scheme: HTTP
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+
       {{- include "plane.podScheduling" .Values.live }}
       serviceAccount: {{ include "plane.serviceAccountName" . }}
       serviceAccountName: {{ include "plane.serviceAccountName" . }}
