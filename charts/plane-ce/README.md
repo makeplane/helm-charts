@@ -282,6 +282,10 @@ The ingress forwards `/<env.docstore_bucket>` to MinIO's S3 API, because the bro
 | web.affinity          |                     {}                      |          | This key allows you to set the affinity rules for the deployment of `web`. This is useful when you want to control how pods are scheduled on nodes in your Kubernetes cluster.                                  |
 | web.labels | {} |  | Custom labels to add to the web deployment |
 | web.annotations | {} |  | Custom annotations to add to the web deployment |
+| web.podSecurityContext | {} |  | Pod-level `securityContext` for the web deployment. |
+| web.containerSecurityContext | {} |  | Container-level `securityContext` for the web container. |
+| web.extraVolumes | [] |  | Additional volumes for the web deployment. |
+| web.extraVolumeMounts | [] |  | Additional volume mounts for the web container. |
 
 ### Space Deployment
 
@@ -300,6 +304,10 @@ The ingress forwards `/<env.docstore_bucket>` to MinIO's S3 API, because the bro
 | space.affinity          |                    {}                    |          | This key allows you to set the affinity rules for the deployment of `space`. This is useful when you want to control how pods are scheduled on nodes in your Kubernetes cluster.                                |
 | space.labels | {} |  | Custom labels to add to the space deployment |
 | space.annotations | {} |  | Custom annotations to add to the space deployment |
+| space.podSecurityContext | {} |  | Pod-level `securityContext` for the space deployment. |
+| space.containerSecurityContext | {} |  | Container-level `securityContext` for the space container. |
+| space.extraVolumes | [] |  | Additional volumes for the space deployment. |
+| space.extraVolumeMounts | [] |  | Additional volume mounts for the space container. |
 
 ### Admin Deployment
 
@@ -318,6 +326,10 @@ The ingress forwards `/<env.docstore_bucket>` to MinIO's S3 API, because the bro
 | admin.affinity          |                    {}                    |          | This key allows you to set the affinity rules for the deployment of `admin`. This is useful when you want to control how pods are scheduled on nodes in your Kubernetes cluster.                                |
 | admin.labels | {} |  | Custom labels to add to the admin deployment |
 | admin.annotations | {} |  | Custom annotations to add to the admin deployment |
+| admin.podSecurityContext | {} |  | Pod-level `securityContext` for the admin deployment. |
+| admin.containerSecurityContext | {} |  | Container-level `securityContext` for the admin container. |
+| admin.extraVolumes | [] |  | Additional volumes for the admin deployment. |
+| admin.extraVolumeMounts | [] |  | Additional volume mounts for the admin container. |
 
 ### Live Service Deployment
 
@@ -337,6 +349,10 @@ The ingress forwards `/<env.docstore_bucket>` to MinIO's S3 API, because the bro
 | live_server_secret_key |   htbqvBJAgpm9bzvf3r4urJer0ENReatceh    |   Yes    | This key sets the secret key for the live server. This is required for secure communication and authentication in the live server component.                                                                    |
 | live.labels | {} |  | Custom labels to add to the live deployment |
 | live.annotations | {} |  | Custom annotations to add to the live deployment |
+| live.podSecurityContext | {} |  | Pod-level `securityContext` for the live deployment. |
+| live.containerSecurityContext | {} |  | Container-level `securityContext` for the live container. |
+| live.extraVolumes | [] |  | Additional volumes for the live deployment. |
+| live.extraVolumeMounts | [] |  | Additional volume mounts for the live container. |
 
 ### API Deployment
 
@@ -359,6 +375,10 @@ The ingress forwards `/<env.docstore_bucket>` to MinIO's S3 API, because the bro
 | api.affinity           |                     {}                     |          | This key allows you to set the affinity rules for the deployment of `api`. This is useful when you want to control how pods are scheduled on nodes in your Kubernetes cluster.                                  |
 | api.labels | {} |  | Custom labels to add to the API deployment |
 | api.annotations | {} |  | Custom annotations to add to the API deployment |
+| api.podSecurityContext | {} |  | Pod-level `securityContext` for the API deployment. Also applied to the migration job. |
+| api.containerSecurityContext | {} |  | Container-level `securityContext` for the API container. Also applied to the migration job. |
+| api.extraVolumes | [] |  | Additional volumes for the API deployment. Also applied to the migration job. |
+| api.extraVolumeMounts | [] |  | Additional volume mounts for the API container. Also applied to the migration job. |
 
 ### Worker Deployment
 
@@ -375,6 +395,10 @@ The ingress forwards `/<env.docstore_bucket>` to MinIO's S3 API, because the bro
 | worker.affinity      |                     {}                     |          | This key allows you to set the affinity rules for the deployment of `worker`. This is useful when you want to control how pods are scheduled on nodes in your Kubernetes cluster.                               |
 | worker.labels | {} |  | Custom labels to add to the worker deployment |
 | worker.annotations | {} |  | Custom annotations to add to the worker deployment |
+| worker.podSecurityContext | {} |  | Pod-level `securityContext` for the worker deployment. |
+| worker.containerSecurityContext | {} |  | Container-level `securityContext` for the worker container. |
+| worker.extraVolumes | [] |  | Additional volumes for the worker deployment. |
+| worker.extraVolumeMounts | [] |  | Additional volume mounts for the worker container. |
 
 ### Beat-Worker deployment
 
@@ -391,6 +415,88 @@ The ingress forwards `/<env.docstore_bucket>` to MinIO's S3 API, because the bro
 | beatworker.affinity      |                     {}                     |          | This key allows you to set the affinity rules for the deployment of `beatworker`. This is useful when you want to control how pods are scheduled on nodes in your Kubernetes cluster.                           |
 | beatworker.labels | {} |  | Custom labels to add to the beat-worker deployment |
 | beatworker.annotations | {} |  | Custom annotations to add to the beat-worker deployment |
+| beatworker.podSecurityContext | {} |  | Pod-level `securityContext` for the beat-worker deployment. |
+| beatworker.containerSecurityContext | {} |  | Container-level `securityContext` for the beat-worker container. |
+| beatworker.extraVolumes | [] |  | Additional volumes for the beat-worker deployment. |
+| beatworker.extraVolumeMounts | [] |  | Additional volume mounts for the beat-worker container. |
+
+### Security Contexts
+
+By default the chart sets no `securityContext`. Each workload above takes `podSecurityContext`, `containerSecurityContext`, `extraVolumes` and `extraVolumeMounts`, so you can set a user and mount the paths a process writes to. The values below run Plane v1.5.1 as non-root with a read-only root filesystem:
+
+```yaml
+# Backend (api, worker, beatworker and the migration Job) and the Node servers
+# (live, space) as uid 1000; web and admin as the image's nginx user.
+api: &backend
+  podSecurityContext: &pod1000
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext: &container
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+  extraVolumes:
+    - name: logs
+      emptyDir: {}
+    - name: tmp
+      emptyDir: {}
+    - name: static-assets
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: logs
+      mountPath: /code/plane/logs
+    - name: tmp
+      mountPath: /tmp
+    - name: static-assets
+      mountPath: /code/plane/static-assets
+worker: &celery
+  podSecurityContext: *pod1000
+  containerSecurityContext: *container
+  extraVolumes:
+    - name: logs
+      emptyDir: {}
+    - name: tmp
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: logs
+      mountPath: /code/plane/logs
+    - name: tmp
+      mountPath: /tmp
+beatworker: *celery
+live: &node
+  podSecurityContext: *pod1000
+  containerSecurityContext: *container
+  extraVolumes:
+    - name: tmp
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: tmp
+      mountPath: /tmp
+space: *node
+web: &nginx
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 101
+    runAsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext: *container
+  extraVolumes:
+    - name: nginx-cache
+      emptyDir: {}
+    - name: nginx-run
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: nginx-cache
+      mountPath: /var/cache/nginx
+    - name: nginx-run
+      mountPath: /run
+admin: *nginx
+```
 
 ### Ingress and SSL Setup
 
