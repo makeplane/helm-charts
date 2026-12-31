@@ -265,13 +265,11 @@ See the "Keeping credentials out of values.yaml" section of the chart README.
 {{- end }}
 
 {{- /*
-Redis Sentinel mode from INFRA-1336. Set $redisMinVersion to the first Plane release whose
-images support it once it ships; until then the notes name the work instead. An image without
-Sentinel support finds REDIS_URL empty and has no Redis.
+The first Plane release with Redis Sentinel support. An older image ignores REDIS_SENTINELS,
+finds REDIS_URL empty and has no Redis.
 */}}
-{{- $redisMinVersion := "" }}
-{{- $redisOld := and $redisMinVersion $parsable (semverCompare (printf "< %s" $redisMinVersion) $version) }}
-{{- $redisNeeds := ternary (printf "planeVersion v%s or later" $redisMinVersion) "a planeVersion that includes INFRA-1336 (Redis Sentinel support)" (ne $redisMinVersion "") }}
+{{- $redisMinVersion := "5.0.0" }}
+{{- $redisOld := and $parsable (semverCompare (printf "< %s" $redisMinVersion) $version) }}
 {{- $redisSecret := .Values.external_secrets.redis }}
 {{- $redisVerify := eq (include "plane.truthyFlag" (.Values.env.redis_ssl_verify | default false)) "1" }}
 {{- $redisUser := or $redisSecret.usernameKey .Values.env.redis_username }}
@@ -284,7 +282,7 @@ empty, start without Redis.
 {{- end }}
 
 Redis Sentinel mode: services follow master "{{ .Values.env.redis_sentinel_master }}" via {{ .Values.env.redis_sentinels }}.
-  - Needs {{ $redisNeeds }}.
+  - Needs planeVersion v{{ $redisMinVersion }} or later.
 {{- if .Values.services.mcp_server.enabled }}
   - The MCP server doesn't use Sentinel: it keeps OAuth tokens in its own Redis,
 {{- if empty .Values.external_secrets.mcp_server_env_existingSecret }}
@@ -294,9 +292,9 @@ Redis Sentinel mode: services follow master "{{ .Values.env.redis_sentinel_maste
     of the shared Redis settings.
 {{- end }}
 {{- end }}
-  - While upgrading from a Plane version without silo's durable schedule, or if your
-    Redis refuses EVAL, set notify-keyspace-events to include E and x in the config
-    file of EVERY data node. Otherwise silo can miss delayed work after a failover.
+  - If Plane's Redis user can't run CONFIG SET, set notify-keyspace-events to include
+    E and x in the config file of EVERY data node. silo's delayed webhook tasks don't
+    run on a node without it.
 {{- else if or $redisVerify $redisUser }}
 
 Note: {{ if $redisVerify }}env.redis_ssl_verify{{ end }}{{ if and $redisVerify $redisUser }} and {{ end }}{{ if $redisUser }}the Redis ACL username{{ end }} {{ if and $redisVerify $redisUser }}take{{ else }}takes{{ end }} effect in Redis Sentinel mode only,
